@@ -1,6 +1,6 @@
 __author__      = "Jérôme Cuq"
 
-VERSION = '1.3.3'
+VERSION = '1.4.0'
 
 ## Standalone boilerplate before relative imports 
 # For relative imports to work in Python 3.6
@@ -205,7 +205,8 @@ class Controller(
         if device.available != available:
             self.logger.info("Device['"+device.name+"']: availability state has changed to '"+str(available)+"'")
             if device.name in self.devices:
-                self.remote_control.on_device_state(device, available)
+                device.available = available
+                self.remote_control.on_device_state(device)
                 if device.available==True and device.hasScheduledSetpoint()==True:
                     self.logger.info("This device has a scheduled setpoint : "+str(device.scheduled_setpoint))
                     self.__set_device_parameter(device.name, "setpoint", device.scheduled_setpoint, True)
@@ -213,22 +214,26 @@ class Controller(
     def on_device_current_temperature(self, device:Device, value:float):
         self.logger.debug("Device['"+device.name+"']: received current_temperature '"+str(value)+"'")
         if device.name in self.devices:
-            self.remote_control.on_device_current_temperature(device, value)
+            device.current_temperature = value
+            self.remote_control.on_device_current_temperature(device)
 
     def on_device_min_temperature(self, device:Device, value:float):
         self.logger.debug("Device['"+device.name+"']: received min_temperature '"+str(value)+"'")
         if device.name in self.devices:
-            self.remote_control.on_device_min_temperature(device, value)
+            device.min_temperature = value
+            self.remote_control.on_device_min_temperature(device)
 
     def on_device_max_temperature(self, device:Device, value:float):
         self.logger.debug("Device['"+device.name+"']: received max_temperature '"+str(value)+"'")
         if device.name in self.devices:
-            self.remote_control.on_device_max_temperature(device, value)
+            device.max_temperature = value
+            self.remote_control.on_device_max_temperature(device)
 
-    def on_device_setpoint(self, device:Device, previousValue:float):
-        self.logger.debug("Device['"+device.name+"']: received setpoint '"+str(device.setpoint)+"'")
-        if device.setpoint != previousValue:
-            self.logger.info("Setpoint for device['"+device.name+"'] has changed. New value : '"+str(device.setpoint)+"°'")
+    def on_device_setpoint(self, device:Device, value:float):
+        self.logger.debug("Device['"+device.name+"']: received setpoint '"+str(value)+"'")
+        if device.setpoint != value:
+            device.setpoint = value
+            self.logger.info("Setpoint for device['"+device.name+"'] has changed. New value : '"+str(value)+"°'")
             self.scheduler.on_device_setpoint(device)
 
         if device.name in self.devices:

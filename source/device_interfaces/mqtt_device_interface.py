@@ -154,7 +154,7 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
         topic_name = self.__get_topic_name(dev.protocol_params, message.topic)
         if topic_name==EDevTopic.on_current_temp_subtopic.value:
             floatData = common.toFloat(
-                message.payload, self.logger, "on_client_message(): Received invalid data on '"+topic_name+"' : ")
+                message.payload, self.logger, "on_client_message(): Received invalid data on '"+topic_name+"' : ", empty_allowed=True)
             if floatData:
                 dev.current_temperature = floatData
                 if notify2callback:
@@ -162,26 +162,21 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
         
         elif topic_name==EDevTopic.on_setpoint_subtopic.value:
             floatData = common.toFloat(
-                message.payload, self.logger, "on_client_message(): Received invalid data on '"+topic_name+"' : ")
+                message.payload, self.logger, "on_client_message(): Received invalid data on '"+topic_name+"' : ", empty_allowed=True)
             if floatData:
-                prev:float = dev.setpoint
-                dev.setpoint = floatData
                 if notify2callback:
-                    self.callbacks.on_device_setpoint(dev, prev)
+                    self.callbacks.on_device_setpoint(dev, floatData)
+                dev.setpoint = floatData
 
         elif topic_name==EDevTopic.on_state_subtopic.value:
             state = MQTTDeviceInterface.__str_2_device_state(message.payload)
-            if state == None:
-                self.logger.warning(
-                    "on_client_message(): Received invalid data on '"+topic_name+"' : "+message.payload)
-            else:
-                dev.available = state
-                if notify2callback:
-                    self.callbacks.on_device_state(dev, state)
+            if notify2callback:
+                self.callbacks.on_device_state(dev, state)
+            dev.available = state
         
         elif topic_name==EDevTopic.on_min_temp_subtopic.value:
             floatData = common.toFloat(
-                message.payload, self.logger, "on_client_message(): Received invalid data on '"+topic_name+"' : ")
+                message.payload, self.logger, "on_client_message(): Received invalid data on '"+topic_name+"' : ", empty_allowed=True)
             if floatData:
                 dev.min_temperature = floatData
                 if notify2callback:
@@ -189,7 +184,7 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
                         
         elif topic_name==EDevTopic.on_max_temp_subtopic.value:
             floatData = common.toFloat(
-                message.payload, self.logger, "on_client_message(): Received invalid data on '"+topic_name+"' : ")
+                message.payload, self.logger, "on_client_message(): Received invalid data on '"+topic_name+"' : ", empty_allowed=True)
             if floatData:
                 dev.max_temperature = floatData
                 if notify2callback:
@@ -212,7 +207,7 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
                     match: re.Match = self.device_topic_re.match(message.topic[len(base_topic):])
                     if match:
                         entity = match.group(1)
-                        if not entity in self.available_devices:
+                        if entity != '' and (not entity in self.available_devices):
                             command = match.group(2)
                             device: Device = None
                             if not entity in self.auto_discovered:
@@ -231,9 +226,11 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
                             
                             self.__on_device_message(device, message, False)
                             if command == item[EAutoDiscoveryTopic.friendly_name_subtopic.value]:
-                                device.name = str(message.payload).strip('"\'')               
+                                name = str(message.payload).strip('"\'')
+                                if name != '':
+                                    device.name = name
                             elif command == item[EAutoDiscoveryTopic.last_updated_subtopic.value]:
-                                device.last_updated = datetime.fromisoformat(str(message.payload))
+                                device.last_updated = common.str2datetime(str(message.payload), device.last_updated)
                             # we add this device only if we have a name and a last_updated date recent enough
                             # or if it is a device present in configuration
                             if device.name != '' and device.last_updated > (self.init_date-timedelta(hours=5)):
@@ -257,7 +254,7 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
             self.__on_not_available()
 
     def __str_2_device_state(data: str) -> bool:
-        if data == 'unavailable':
+        if data == 'unavailable' or data == '':
             return False
         return True
 
@@ -285,6 +282,7 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
             if (client_name == None or dev.protocol_client_name == client_name) and dev.available:
                 # This device is no longer available
                 self.callbacks.on_device_state(dev, False)
+                dev.available = False
 
     # END OF DeviceInterfaceBase implementation
 

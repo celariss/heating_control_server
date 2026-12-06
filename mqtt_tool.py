@@ -12,6 +12,7 @@ from paho.mqtt.reasoncodes import ReasonCode
 
 removeall:bool = False
 collect_file:str = None
+publish_file:str = None
 data_tree:dict = {}
 only_topics:bool = False
 
@@ -42,16 +43,19 @@ def on_message(client, mqtt_client: mqttclient.MQTTClient, message, tmp=None):
     global removeall
     global collect_file
     global only_topics
-    logger.info("Received message " + str(message.payload)
-        + " on topic '" + message.topic
-        + "' with QoS " + str(message.qos))
+    payload = message.payload.decode("utf-8")
+    if (not removeall) or payload != '':
+        logger.info("Received message '" + payload
+            + "' on topic '" + message.topic
+            + "', QoS " + str(message.qos)
+            + ", retain '" + str(message.retain) + "'")
     if removeall and message.retain:
         logger.info("Removing message...")
         mqtt_client.publish("", message.topic, retain=True, qos=1)
     if collect_file:
         path = message.topic.split('/')
         value = ''
-        if not only_topics: value = message.payload.decode("utf-8")
+        if not only_topics: value = payload
         add_element_to_tree(data_tree, path, value)
         with open(collect_file, 'w', encoding="utf-8") as config_file:
             json.dump(data_tree, config_file, indent = 4, sort_keys=True, ensure_ascii=False)
@@ -59,6 +63,8 @@ def on_message(client, mqtt_client: mqttclient.MQTTClient, message, tmp=None):
 
 def on_connect(client:mqttclient.MQTTClient, client_name:str, connect_flags, reasoncode:ReasonCode, properties):
     global publish_data
+    global publish_file
+    global EXIT
     if reasoncode.getName() != 'Success':
         print("Not connected ! Return Code :" + str(reasoncode.getName()))
     else:
@@ -76,10 +82,29 @@ def on_connect(client:mqttclient.MQTTClient, client_name:str, connect_flags, rea
             mqtt_client.publish(publish_data, topic, retain=retain, qos=1)
         if collect_file:
             print('Collecting data to file until script is stopped...')
+        if publish_file:
+            print('Publishing data from file ...')
+            with open(publish_file, 'r', encoding="utf-8") as config_file:
+                data_tree = json.load(config_file)
+                def publish_tree(tree:dict, base_path:str):
+                    for element in sorted(tree.keys()):
+                        path = (base_path + '/' + element).strip('/')
+                        if isinstance(tree[element], dict):
+                            publish_tree(tree[element], path)
+                        else:
+                            logger.info("published message '" + tree[element]
+                                    + "' on topic '" + path
+                                    + "', QoS 1"
+                                    + ", retain '" + str(retain) + "'")
+                            mqtt_client.publish(tree[element], path, retain=retain, qos=1)
+                publish_tree(data_tree, '')
+            EXIT = True
+
+
 
 def on_publish(client, mqtt_client: mqttclient.MQTTClient, mid, reason_code, properties):
     global EXIT
-    if not subscribe:
+    if publish_data and not subscribe:
         EXIT = True
 
 logger = logging.getLogger()
@@ -95,15 +120,15 @@ parser.add_argument("broker", help='MQTT broker address')
 parser.add_argument("port", type=int, help='Broker IP port')
 parser.add_argument("user", help='Broker user name')
 parser.add_argument("pwd", help='Broker password')
-parser.add_argument("topic", help='Topic to publish/subscribe to')
 parser.add_argument("transport", help='Transport protocol to use : "ws" (=websockets) or "tcp". defaults to "ws"', nargs='?', default='ws')
 parser.add_argument("version", help='MQTT version to use : "3" or "5". defaults to "3"', nargs='?', default='3')
-parser.add_argument("-s", "--subscribe", action='store_true', help="Subscribe")
-parser.add_argument("-r", "--removeall", action='store_true', help="Remove all published data on topic (data with retain flag)")
-parser.add_argument("-p", "--publish", metavar='data', help="Publish data")
-parser.add_argument("-c", "--collect", metavar='file', help="Subscribe and save data tree to file")
+parser.add_argument("-s", "--subscribe", help="Subscribe", nargs=1, metavar=('topic'))
+parser.add_argument("-r", "--removeall", help="Remove all published data on topic (data with retain flag)", nargs=1, metavar=('topic'))
+parser.add_argument("-p", "--publish", help="Publish data", nargs=2, metavar=('topic', 'data'))
+parser.add_argument("-f", "--publishfile", metavar='file', help="Publish data from file")
+parser.add_argument("-c", "--collect", metavar=('topic','file'), help="Subscribe and save data tree to file", nargs=2)
 parser.add_argument("--no_ssl", action='store_true', help="Disable SSL")
-parser.add_argument("--retain", action='store_true', help="Set retain flag (on publish)")
+parser.add_argument("--retain", action='store_true', help="Set retain flag (on publish and publishfile)")
 parser.add_argument("--only_topics", action='store_true', help="Don't store values (when collecting)")
 args = parser.parse_args()
 
@@ -119,17 +144,31 @@ mqtt_user = args.user
 mqtt_pwd = args.pwd
 ssl = not args.no_ssl
 retain = args.retain
-topic = args.topic
 subscribe = args.subscribe
 removeall = args.removeall
-publish_data = args.publish
-collect_file = args.collect
+publish_data = None
+publish = args.publish
+collect = args.collect
+collect_file = None
 only_topics = args.only_topics
-if not (subscribe or publish_data or removeall or collect_file):
-    print('error: either --subscribe or --publish or --removeall or --collect argument is required')
+publish_file = args.publishfile
+topic = None
+if not (subscribe or publish or removeall or collect or publish_file):
+    print('error: either --subscribe, --publish, --removeall, --publishfile or --collect argument is required')
     print()
     parser.print_help()
     parser.exit()
+
+if subscribe:
+    topic = args.subscribe[0]
+elif removeall:
+    topic = args.removeall[0]
+elif collect:
+    topic = args.collect[0]
+    collect_file = args.collect[1]
+elif publish:
+    topic = args.publish[0]
+    publish_data = args.publish[1]
 
 mqtt_client = mqttclient.MQTTClient(mqtt_clientid, mqtt_broker, mqtt_port, mqtt_user, mqtt_pwd, mqtt_transport, ssl=ssl, mqtt_version=mqtt_version)
 mqtt_client.set_callbacks(on_connect=on_connect, on_publish=on_publish, on_message=on_message)

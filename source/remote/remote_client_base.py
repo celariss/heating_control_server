@@ -50,16 +50,16 @@ class RemoteClientBase:
     def on_client_message(self, message):
         pass
 
-    def on_device_state(self, device:Device, available:bool):
+    def on_device_state(self, device:Device):
         pass
 
-    def on_device_current_temperature(self, device:Device, value:float):
+    def on_device_current_temperature(self, device:Device):
         pass
 
-    def on_device_min_temperature(self, device:Device, value:float):
+    def on_device_min_temperature(self, device:Device):
         pass
 
-    def on_device_max_temperature(self, device:Device, value:float):
+    def on_device_max_temperature(self, device:Device):
         pass
 
     def on_device_setpoint(self, device:Device):

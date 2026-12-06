@@ -5,7 +5,9 @@ from device import *
 class DeviceInterfaceCallbacks:
     ### All the following notification functions must be called on received change on any device
     ### currently in configuration
-    def on_device_state(self, device:Device, available:bool):
+    ### device: the device object that has changed
+    ### value: the new value of the changed parameter. The new value must not be set in the device objet before calling this function
+    def on_device_state(self, device:Device, value:bool):
         pass
 
     def on_device_current_temperature(self, device:Device, value:float):
@@ -17,7 +19,7 @@ class DeviceInterfaceCallbacks:
     def on_device_max_temperature(self, device:Device, value:float):
         pass
 
-    def on_device_setpoint(self, device:Device, previousValue:float):
+    def on_device_setpoint(self, device:Device, value:float):
         pass
 
     def on_discovered_device(self, device:Device):

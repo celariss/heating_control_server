@@ -3,12 +3,13 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback, CoreState
 from homeassistant.helpers.typing import ConfigType
 from homeassistant import config_entries
 from homeassistant.components import mqtt
 #from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.event import async_track_state_change_filtered, TrackStates
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 
 from .const import (
     DOMAIN,
@@ -42,35 +43,52 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # Save the config in HA
     if DOMAIN in config:
         hass.data[DOMAIN][DATA_CONFIG] = config[DOMAIN]
-        """ _LOGGER.info('starting Controller_')
-        heating_control_server = Controller('/config/', 'heating_ctrl_')
-        try:
-            heating_control_server.start()
-        except CfgError as exc:
-            _LOGGER.error("Could not start heating server : "+exc.generic_desc,DOMAIN)
-            heating_control_server.stop()
-            heating_control_server = None
-        hass.data[DOMAIN][DATA_SERVER] = heating_control_server """
 
     # Return boolean to indicate that initialization was successfull.
     return True
-    
-    
+
+
 async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.ConfigEntry) -> bool:
     """Set up integration from a config entry (TBD i.e. registered device ?).
     Will automatically load components to support devices (TBD previously ?) found on the network.
     """
     _LOGGER.debug("%s.async_setup_entry()",DOMAIN)
 
-    # Check that MQTT component is available
-    if not await mqtt.async_wait_for_mqtt_client(hass):
-        _LOGGER.error("The MQTT broker is not available")
-        return False
+    async def async_clean_topics(base_topic: str) -> bool:
+        """Clean all topics under the base topic on the MQTT broker."""
+        _LOGGER.debug("%s.async_clean_topics()",DOMAIN)
+        
+        # Check that MQTT component is available
+        if not await mqtt.async_wait_for_mqtt_client(hass):
+            _LOGGER.error("The MQTT broker is not available")
+            return False
+
+        async def message_received(msg: mqtt.ReceiveMessage) -> None:
+            """Fonction exécutée à chaque réception sur le topic."""
+            # Publish empty payload with retain=True to remove topics
+            if msg.retain==True:
+                await mqtt.async_publish(hass, msg.topic, "", qos=1, retain=True)
+
+        unsubscribe = await mqtt.async_subscribe(hass, base_topic+'/#', message_received, qos=0)
+
+        config_entry.async_on_unload(unsubscribe)
+        _LOGGER.info("Cleaned all topics under %s", base_topic)
+        return True
+
+
+    async def async_get_climate_entities(hass: HomeAssistant):
+        # Getting all "initial" states of all climate entities
+        all_states = hass.states.async_all()
+        entites_climate = [state for state in all_states if state.domain == "climate"]
+        # Publishing all initial states of all climate entities to MQTT
+        for state in entites_climate:
+            await async_climate_change_listener(Event("state_changed", {"entity_id": state.entity_id, "old_state": None, "new_state": state}) )
+
 
     # Function called when a change is detected on a climate entity in HA
     # The goal here is to get the new state of the climate entity and forward it to the heating control GUI via MQTT,
     # by publishing the new state on the topic 'homeassistant/climate/my_climate/*'
-    async def _state_changed_listener(event: Event[EventStateChangedData]):
+    async def async_climate_change_listener(event: Event[EventStateChangedData]):
         old_state = event.data.get("old_state")
         new_state = event.data.get("new_state")
         entity_id = event.data.get("entity_id")
@@ -83,35 +101,45 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
                     if (old_state is None) or (not key in old_state.attributes) or (old_state.attributes[key] != new_state.attributes[key]):
                         topic = f"homeassistant/climate/{entity_id}/{key}"
                         # Publish the new attribute on MQTT
-                        await mqtt.async_publish(hass, topic, new_state.attributes[key], retain=True)
+                        await mqtt.async_publish(hass, topic, new_state.attributes[key], qos=1, retain=True)
                 if (old_state is None) or old_state.state != new_state.state:
                     topic = f"homeassistant/climate/{entity_id}/state"
-                    await mqtt.async_publish(hass, topic, new_state.state, retain=True)
+                    await mqtt.async_publish(hass, topic, new_state.state, qos=1, retain=True)
                 if (old_state is None) or old_state.last_updated != new_state.last_updated:
                     topic = f"homeassistant/climate/{entity_id}/last_updated"
-                    await mqtt.async_publish(hass, topic, new_state.last_updated, retain=True)
+                    await mqtt.async_publish(hass, topic, new_state.last_updated, qos=1, retain=True)
             else:
                 # Entity has been removed, remove topic on MQTT
                 discovery_topic = f"homeassistant/climate/{entity_id}"
                 # To be tested
-                #mqtt.async_publish(hass, discovery_topic, "", retain=True)
+                await mqtt.async_publish(hass, discovery_topic, "", qos=1, retain=True)
 
-     # Getting all "initial" states of all climate entities
-    all_states = hass.states.async_all()
-    entites_climate = [state for state in all_states if state.domain == "climate"]
-    # Publishing all initial states of all climate entities to MQTT
-    for state in entites_climate:
-        await _state_changed_listener( Event("state_changed", {"entity_id": state.entity_id, "old_state": None, "new_state": state}) )
+    async def _on_ha_started(_event: Event | None = None) -> None:
+        """Run logic once Home Assistant has finished starting."""
+        # Check that MQTT component is available
+        if not await mqtt.async_wait_for_mqtt_client(hass):
+            _LOGGER.error("The MQTT broker is not available")
+            return False
 
-    # Tracks everything in the 'climate' domain
-    track_filter = TrackStates(
-        all_states=True, 
-        entities=set(), 
-        domains={"climate"}
-    )
+        # Subscription (subscribe) to the MQTT topic used by control server to change setpoint
+        await mqtt.async_subscribe(
+            hass,
+            "homeassistant/climate/+/new_setpoint",
+            async_mqtt_message_received,
+        )
 
-    # Listening for state changes on all climate entities
-    unsub = async_track_state_change_filtered(hass, track_filter, _state_changed_listener)
+        # Tracks everything in the 'climate' domain
+        track_filter = TrackStates(
+            all_states=True, 
+            entities=set(), 
+            domains={"climate"}
+        )
+        # Listening for state changes on all climate entities
+        unsub = async_track_state_change_filtered(hass, track_filter, async_climate_change_listener)
+        
+        # publish all current states of climate entities
+        await async_get_climate_entities(hass)
+        
 
     # Function called when an MQTT message is received on the topic
     # The goal here is to get a setpoint change request from the heating control GUI and forward it to the corresponding climate entity in HA, 
@@ -147,12 +175,13 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
             except ValueError:
                 _LOGGER.error("Invalid temperature payload : %s", payload)
 
-    # Subscription (subscribe) to the wildcard MQTT topic
-    await mqtt.async_subscribe(
-        hass,
-        "homeassistant/climate/+/new_setpoint",
-        async_mqtt_message_received,
-    )
+    # Check that MQTT component is available
+    if not await mqtt.async_wait_for_mqtt_client(hass):
+        _LOGGER.error("The MQTT broker is not available")
+        return False
+
+    # clean all previously published climate entities on MQTT (to avoid stale data)
+    await async_clean_topics("homeassistant/climate")
 
     # Get the configuration stored in HA for this integration
     ha_data = hass.data.setdefault(DOMAIN, {})
@@ -174,6 +203,17 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
         heating_control_server.stop()
         heating_control_server = None
     hass.data[DOMAIN][DATA_SERVER] = heating_control_server
+
+    if heating_control_server:
+        _LOGGER.info("Heating control server started successfully")
+         # create to task to wait for HA to be fully started before executing MQTT subscription and publishing of climate entities
+        if hass.state == CoreState.running or hass.is_running:
+            # HA is already fully started, so we can run the logic directly
+            hass.async_create_task(_on_ha_started())
+        else:
+            config_entry.async_on_unload(
+                hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _on_ha_started)
+            )
     
     return True
     

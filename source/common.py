@@ -1,5 +1,6 @@
 __author__      = "Jérôme Cuq"
 
+import datetime as dt
 import logging
 
 ### each key in list can be either :
@@ -23,10 +24,12 @@ def is_int_in_range(value:int, min:int=None, max:int=None) -> bool:
     if (max != None) and (max<value): return False
     return True
 
-def toFloat(element: any, logger:logging.Logger, error_prefix:str='', default:any=None) -> float:
+def toFloat(element: any, logger:logging.Logger, error_prefix:str='', default:any=None, empty_allowed:bool=False) -> float:
     if not element is None:
         if isinstance(element,float):
             return element
+        if empty_allowed and (element == '' or element == None):
+            return default
         try:
             return float(element)
         except ValueError:
@@ -47,6 +50,13 @@ def toInt(element: any, logger:logging.Logger, error_prefix:str='', default:any=
         if is_int_in_range(result, min, max):
             return result
     logger.error(error_prefix+"an integer in range ["+str(min)+","+str(max)+"] was expected, got '"+str(element)+"'")
+    return default
+
+def str2datetime(str_value:str, default:dt.datetime=None) -> dt.datetime:
+    try:
+        return dt.datetime.fromisoformat(str_value)
+    except ValueError:
+        pass
     return default
 
 # set the value of the key='name' item. If the value is null, the 'name' key is removed

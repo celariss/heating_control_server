@@ -82,21 +82,21 @@ class RemoteControl:
         for remote in self.get_remotes_by_client_name(client_name):
             remote.on_server_alive(is_alive)
 
-    def on_device_state(self, device:Device, available:bool):
+    def on_device_state(self, device:Device):
         for remote in self.remotes.values():
-            remote.on_device_state(device, available)
+            remote.on_device_state(device)
 
-    def on_device_current_temperature(self, device:Device, value:float):
+    def on_device_current_temperature(self, device:Device):
         for remote in self.remotes.values():
-            remote.on_device_current_temperature(device, value)
+            remote.on_device_current_temperature(device)
 
-    def on_device_min_temperature(self, device:Device, value:float):
+    def on_device_min_temperature(self, device:Device):
         for remote in self.remotes.values():
-            remote.on_device_min_temperature(device, value)
+            remote.on_device_min_temperature(device)
 
-    def on_device_max_temperature(self, device:Device, value:float):
+    def on_device_max_temperature(self, device:Device):
         for remote in self.remotes.values():
-            remote.on_device_max_temperature(device, value)
+            remote.on_device_max_temperature(device)
 
     def on_device_setpoint(self, device:Device):
         for remote in self.remotes.values():

@@ -20,7 +20,7 @@ class MQTTRemoteClient(RemoteClientBase):
         self.config_remote_client = config_remote_client
         # list of devices declared in configuration file
         # dictionary key is device name
-        self.devices: dict[str,Device] = copy.copy(devices)
+        self.devices: dict[str,Device] = {}
         # list of devices published by automation server
         # dictionary key is entity name
         self.available_devices: dict[str,Device] = available_devices
@@ -55,6 +55,7 @@ class MQTTRemoteClient(RemoteClientBase):
         if self.is_alive_period == -1:
             raise CfgError(ECfgError.BAD_VALUE, '/remote_control/protocol/params', 'is_alive_period', {'value': params['is_alive_period']}, self.logger)
         self.is_alive_thread: ThreadBase = ThreadBase()
+        self.on_devices(copy.copy(devices))
 
     def start(self):
         self.is_alive_thread.start(self.__is_alive_thread)
@@ -272,16 +273,16 @@ class MQTTRemoteClient(RemoteClientBase):
     def __get_device_states_topic(self, mqttid:str) -> str:
         return self.send_device_states_base_topic + '/' + mqttid
 
-    def on_device_state(self, device:Device, available: bool):
+    def on_device_state(self, device:Device):
         self.send_device_data(device)
 
-    def on_device_current_temperature(self, device:Device, value: float):
+    def on_device_current_temperature(self, device:Device):
         self.send_device_data(device)
 
-    def on_device_min_temperature(self, device:Device, value:float):
+    def on_device_min_temperature(self, device:Device):
         self.send_device_data(device)
 
-    def on_device_max_temperature(self, device:Device, value:float):
+    def on_device_max_temperature(self, device:Device):
         self.send_device_data(device)
 
     def on_device_setpoint(self, device:Device):
