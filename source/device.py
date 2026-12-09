@@ -1,12 +1,21 @@
 __author__      = "Jérôme Cuq"
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
+DEVICE_DEFAULT_UPDATED_DATE = datetime.fromisoformat("1000-01-01T01:00:00.000000+00:00")
+HOURS_BEFORE_DEVICE_IS_CONSIDERED_NOT_AVAILABLE = 5
 
 class Device:
     def __init__(self, dev_name:str, entity:str, protocol_type:str, protocol_client_name:str, protocol_params: dict):
-        self.name:str = dev_name
         self.entity:str = entity
+        ### entity is the unique identifier of the device in the protocol,
+        ### once set it should not be changed, even if the device name is changed
+        
+        self.name:str = dev_name
+        ### name is the friendly name of the device.
+        ### Initial value is the friendly name given by domotic server.
+        ### After that, it can only be changed by the user (from GUI).
+
         self.protocol_type:str = protocol_type
         self.protocol_client_name:str = protocol_client_name
         self.protocol_params:dict = protocol_params
@@ -17,8 +26,12 @@ class Device:
         self.scheduled_setpoint:float = None
         # manual_setpoint_date is set when current setpoint is not the scheduled setpoint
         self.manual_setpoint_date:datetime = None
-        self.available:bool = False
-        self.last_updated:datetime = datetime.fromisoformat("1000-01-01T01:00:00.000000+00:00")
+        self.reachable:bool = False # if device is reachable by the server
+        self.last_updated:datetime = DEVICE_DEFAULT_UPDATED_DATE
+
+    def is_available(self) -> bool:
+        ### A device is considered available if it is reachable and has been updated recently
+        return self.reachable and (self.last_updated > (datetime.now(timezone.utc)-timedelta(hours=HOURS_BEFORE_DEVICE_IS_CONSIDERED_NOT_AVAILABLE)))
 
     def hasScheduledSetpoint(self) -> bool:
         return self.scheduled_setpoint != None

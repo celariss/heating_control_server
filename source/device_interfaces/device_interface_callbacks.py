@@ -7,7 +7,7 @@ class DeviceInterfaceCallbacks:
     ### currently in configuration
     ### device: the device object that has changed
     ### value: the new value of the changed parameter. The new value must not be set in the device objet before calling this function
-    def on_device_state(self, device:Device, value:bool):
+    def on_device_reachable(self, device:Device, value:bool):
         pass
 
     def on_device_current_temperature(self, device:Device, value:float):
@@ -22,7 +22,13 @@ class DeviceInterfaceCallbacks:
     def on_device_setpoint(self, device:Device, value:float):
         pass
 
+    def on_device_last_updated(self, device:Device, value:datetime):
+        pass
+
     def on_discovered_device(self, device:Device):
+        pass
+
+    def on_removed_device(self, device:Device):
         pass
 
     def get_protocol_type_from_name(self, client_name: str) -> str:

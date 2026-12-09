@@ -24,7 +24,7 @@ handlers:
     encoding: utf8
 loggers:
   hcs:
-    level: INFO
+    level: DEBUG
     handlers: [hcs_console]
     propagate: false
 #root:

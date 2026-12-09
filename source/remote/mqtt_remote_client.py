@@ -260,7 +260,7 @@ class MQTTRemoteClient(RemoteClientBase):
         data_json = json.dumps(
             {"current_temp": device.current_temperature,
              "setpoint": device.setpoint,
-             "state": str(device.available).lower(),
+             "state": str(device.is_available()).lower(),
              "min_temp": device.min_temperature,
              "max_temp": device.max_temperature,
              }, default=str)

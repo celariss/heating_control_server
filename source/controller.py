@@ -4,9 +4,11 @@ VERSION = '1.4.0'
 
 ## Standalone boilerplate before relative imports 
 # For relative imports to work in Python 3.6
+from datetime import timedelta, timezone
 from pathlib import Path
 import sys,time,copy
 from command_repeater import CommandRepeater, PendingCommand
+import device
 from errors import *
 
 DIR = Path(__file__).resolve().parent
@@ -201,15 +203,36 @@ class Controller(
     ################################################################################
     # Implementation of DeviceInterfaceCallbacks class
     ################################################################################
-    def on_device_state(self, device:Device, available:bool):
-        if device.available != available:
-            self.logger.info("Device['"+device.name+"']: availability state has changed to '"+str(available)+"'")
-            if device.name in self.devices:
-                device.available = available
-                self.remote_control.on_device_state(device)
-                if device.available==True and device.hasScheduledSetpoint()==True:
-                    self.logger.info("This device has a scheduled setpoint : "+str(device.scheduled_setpoint))
-                    self.__set_device_parameter(device.name, "setpoint", device.scheduled_setpoint, True)
+    def on_device_reachable(self, device:Device, reachable:bool):
+        if device.reachable != reachable:
+            previous_available = device.is_available()
+            self.logger.info("Device['"+device.name+"']: reachability has changed to '"+str(reachable)+"'")
+            device.reachable = reachable
+            if previous_available != device.is_available():
+                if device.is_available()==False:
+                    self.logger.info("Device['"+device.name+"'] is not available")
+                else:
+                    self.logger.info("Device['"+device.name+"'] is available again")
+                if device.name in self.devices:
+                    self.remote_control.on_device_state(device)
+                    if device.is_available()==True and device.hasScheduledSetpoint()==True:
+                        self.logger.info("This device has a scheduled setpoint : "+str(device.scheduled_setpoint))
+                        self.__set_device_parameter(device.name, "setpoint", device.scheduled_setpoint, True)
+
+    def on_device_last_updated(self, device:Device, value:datetime):
+         if device.last_updated != value:
+            previous_available = device.is_available()
+            device.last_updated = value
+            if previous_available != device.is_available():
+                if device.is_available()==False:
+                    self.logger.info("Device['"+device.name+"'] is not available")
+                    if device.name in self.devices:
+                        self.repeater.removeCommand(device.name, 'setpoint')
+                        self.remote_control.on_device_state(device)
+                else:
+                    self.logger.info("Device['"+device.name+"'] is available again")
+                    if device.name in self.devices:
+                        self.remote_control.on_device_state(device)
 
     def on_device_current_temperature(self, device:Device, value:float):
         self.logger.debug("Device['"+device.name+"']: received current_temperature '"+str(value)+"'")
@@ -241,12 +264,24 @@ class Controller(
             self.remote_control.on_device_setpoint(device)
 
     def on_discovered_device(self, device:Device):
-        self.logger.debug("Device['"+device.name+"'] discovered !")
+        self.logger.info("Device['"+device.name+"'] discovered in domotic server")
         if not device.entity in self.available_devices:
             self.available_devices[device.entity] = device
             # We need to notify devices consumers
             self.device_interfaces.on_available_devices(self.available_devices)
             self.remote_control.on_available_devices(self.available_devices)
+
+    def on_removed_device(self, device:Device):
+        self.logger.info("Device['"+device.name+"'] removed from domotic server !")
+        if device.entity in self.available_devices:
+            del self.available_devices[device.entity]
+            # We need to notify devices consumers
+            self.device_interfaces.on_available_devices(self.available_devices)
+            self.remote_control.on_available_devices(self.available_devices)
+            if device.name in self.devices:
+                device.reachable = False
+                self.repeater.removeCommand(device.name, 'setpoint')
+                self.remote_control.on_device_state(device)
 
     # protocol_msg_params content depends on the protocol handler implementation
     def send_message_to_device(self, device:Device, protocol_msg_params:dict):

@@ -71,7 +71,11 @@ def on_connect(client:mqttclient.MQTTClient, client_name:str, connect_flags, rea
         print("Connected !")
         if subscribe or removeall or collect_file:
             print('Subscribing ...')
-            mqtt_client.subscribe(topic,1)
+            try:
+                mqtt_client.subscribe(topic, 1)
+            except Exception as e:
+                print(f"Error occurred while subscribing: {e}")
+                EXIT = True
         if publish_data:
             if publish_data == "''":
                 publish_data = ''
