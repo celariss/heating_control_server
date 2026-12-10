@@ -23,8 +23,8 @@ settings:
     on_state_subtopic: state # payload : 'unavailable' means that the device is not available
     on_min_temp_subtopic: min_temp
     on_max_temp_subtopic: max_temp
-    set_setpoint_subtopic: new_setpoint # payload : double value
     on_last_updated_subtopic: last_updated # payload : datetime value in ISO 8601 format
+    set_setpoint_subtopic: new_setpoint # payload : double value
 
 protocols:
   mqtt:

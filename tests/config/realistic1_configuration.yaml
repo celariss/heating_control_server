@@ -1,4 +1,4 @@
-version: 7
+version: 8
 devices:
 - Boiler:
     entity: frisquet_boiler_pid_climate
@@ -11,6 +11,7 @@ devices:
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
+        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - MyChild1:
     entity: valve_danfoss_2_thermostat
@@ -23,6 +24,7 @@ devices:
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
+        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - MyChild2:
     entity: valve_danfoss_9
@@ -35,6 +37,7 @@ devices:
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
+        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - Parents:
     entity: valve_danfoss_4_thermostat
@@ -47,6 +50,7 @@ devices:
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
+        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - LivingRoom:
     entity: danfoss_etrv0100_3_thermostat
@@ -59,6 +63,7 @@ devices:
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
+        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - Office:
     entity: valve_danfoss_6_thermostat
@@ -71,6 +76,7 @@ devices:
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
+        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - Kitchen:
     entity: Kitchen
@@ -83,6 +89,7 @@ devices:
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
+        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - Shower:
     entity: valve_sde_thermostat
@@ -95,6 +102,7 @@ devices:
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
+        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - DiningRoom:
     entity: valve_danfoss_5_thermostat
@@ -107,6 +115,7 @@ devices:
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
+        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - Closet:
     entity: valve_sonoff_2_thermostat
@@ -119,6 +128,7 @@ devices:
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
+        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 protocols:
   mqtt:
@@ -903,7 +913,7 @@ settings:
   auto_discovery:
   - device_base_topic: homeassistant/climate
     friendly_name_subtopic: friendly_name
-    last_updated_subtopic: last_updated
+    on_last_updated_subtopic: last_updated
     on_current_temp_subtopic: current_temperature
     on_max_temp_subtopic: max_temp
     on_min_temp_subtopic: min_temp
