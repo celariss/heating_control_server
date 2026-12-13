@@ -49,7 +49,7 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
         self.init_date = datetime.now(timezone(timedelta(0)))
         self.auto_discovered: dict[str, Device] = {}
         # list of devices declared in configuration file
-        # dictionary key is device name
+        # dictionary key is entity name
         self.devices: dict[str, Device] = devices
         # list of devices published by automation server
         # dictionary key is entity name
@@ -104,7 +104,7 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
         self.__check_devices(devices)
         self.__subscribe_to_devices(devices)
 
-    def on_available_devices(self, devices: dict[str, Device]):
+    def on_discovered_devices(self, devices: dict[str, Device]):
         # We check the content of devices
         self.__check_devices(devices)
         self.available_devices = devices
@@ -115,13 +115,13 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
             current_subscriptions = self.devices.copy()
             self.devices = new_devices
 
-        for devname in self.devices:
-            if devname in current_subscriptions:
+        for entity in self.devices:
+            if entity in current_subscriptions:
                 # We already subscribed for changes on this device
-                current_subscriptions.pop(devname)
+                current_subscriptions.pop(entity)
             else:
                 # We need to subscribe for changes on this device
-                device:Device = self.devices[devname]
+                device:Device = self.devices[entity]
                 self.__subscribe(device)
 
         # Every device name left in current_subscriptions must be unsubcribed
@@ -246,7 +246,7 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
 
                             new_lastupdated:str = None
                             if command == item[EDevTopic.on_last_updated_subtopic.value]:
-                                new_lastupdated = str(message.payload)
+                                new_lastupdated = str(message.payload).strip('"\'')
                             new_name:str = None
                             if command == item[EAutoDiscoveryTopic.friendly_name_subtopic.value]:
                                 new_name = str(message.payload).strip('"\'')
@@ -261,13 +261,7 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
                                     if new_lastupdated!='' and new_name!='':
                                         # we add this device only if we have a name and a last_updated date
                                         self.callbacks.on_discovered_device(device)
-
-    # def __isknown_device(self, entity:str) -> bool:
-    #     for name in self.devices:
-    #         if self.devices[name].entity == entity:
-    #             return True
-    #     return False
-    
+ 
     def on_server_alive_for_client(self, client_name: str, is_alive: bool):
         # We need to get HA status to change devices availability to False if HA goes offline
         if is_alive == False:

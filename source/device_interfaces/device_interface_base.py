@@ -35,7 +35,7 @@ class DeviceInterfaceBase:
     def on_devices(self, devices:dict[str,device.Device]):
         pass
 
-    def on_available_devices(self, devices:dict[str,device.Device]):
+    def on_discovered_devices(self, devices:dict[str,device.Device]):
         pass
 
     # Ask for a device parameter change

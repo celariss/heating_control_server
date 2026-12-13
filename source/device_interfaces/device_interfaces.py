@@ -17,7 +17,7 @@ class DeviceInterfaces:
         """ctor for this class. Raises CfgError if some protocol settings are invalid
 
         :param devices: list of actual devices
-        :type devices: dict[str,Device]
+        :type devices: dict[str,Device] (key is entity name)
         :param auto_discovery: auto_discovery parameters
         :type auto_discovery: list[dict]
         :param callbacks: Callback to the controller
@@ -37,7 +37,7 @@ class DeviceInterfaces:
         prot_devices:dict[str,Device] = {}
         for item in devices.values():
             if item.protocol_type == protocol:
-                prot_devices[item.name] = item
+                prot_devices[item.entity] = item
         return prot_devices
 
     def __get_auto_discovery(self, auto_discovery:list[dict], protocol:str) -> list:
@@ -70,10 +70,9 @@ class DeviceInterfaces:
             #prot_devices = self.__get_devices(devices, protocol)
             self.interfaces[protocol].on_devices(devices)
 
-    def on_available_devices(self, devices:dict[str,Device]):
-        for protocol in self.interfaces:
-            #prot_devices = self.__get_devices(devices, protocol)
-            self.interfaces[protocol].on_available_devices(devices)
+    def on_discovered_devices(self, devices:dict[str,Device]):
+        for interface in self.interfaces.values():
+            interface.on_discovered_devices(devices)
 
     # Ask for a device parameter change
     # param_name may be either :

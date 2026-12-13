@@ -1,43 +1,42 @@
-version: 8
 devices:
 - Dev1:
-    entity: frisquet_boiler
+    entity: e_dev1
     protocol:
       name: mqtt_ha
       params:
-        device_base_topic: homeassistant/climate/frisquet_boiler
+        device_base_topic: homeassistant/climate/boiler
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - Dev2:
-    entity: valve_2
+    entity: e_dev2
     protocol:
       name: mqtt_ha
       params:
         device_base_topic: homeassistant/climate/valve_2
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - Dev3:
-    entity: valve_3
+    entity: e_dev3
     protocol:
       name: mqtt_ha
       params:
         device_base_topic: homeassistant/climate/valve_3
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 protocols:
   mqtt:
@@ -63,8 +62,6 @@ remote_control:
       send_is_alive_topic: heatingcontrol/serverdata/is_alive
       send_scheduler_topic: heatingcontrol/serverdata/on_scheduler
 scheduler:
-  settings:
-    manual_mode_reset_event: 1
   active_schedule: S1
   schedules:
   - alias: S1
@@ -119,6 +116,8 @@ scheduler:
         timeslots:
         - start_time: 00:00:00
           temperature_set: TSet1
+  settings:
+    manual_mode_reset_event: 1
   temperature_sets:
   - GUI:
       iconColor: '0xff000099'
@@ -154,15 +153,18 @@ settings:
   auto_discovery:
   - device_base_topic: homeassistant/climate
     friendly_name_subtopic: friendly_name
-    on_last_updated_subtopic: last_updated
     on_current_temp_subtopic: current_temperature
+    on_last_updated_subtopic: last_updated
     on_max_temp_subtopic: max_temp
     on_min_temp_subtopic: min_temp
     on_setpoint_subtopic: temperature
     on_state_subtopic: state
     protocol_name: mqtt_ha
     set_setpoint_subtopic: new_setpoint
+  controller:
+    lost_device_delay_hour: 5
   message_repeater:
     repeat_delay_sec: 120
   scheduler:
     init_delay_sec: 20
+version: 8

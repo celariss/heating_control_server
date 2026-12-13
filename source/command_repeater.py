@@ -7,20 +7,22 @@ from thread_base import ThreadBase
 
 
 class PendingCommand:
-    def __init__(self, device:str, command:str, callable, args:list):
-        #self.cmdId:str = cmdId
-        self.device = device
+    def __init__(self, entity:str, devname:str, command:str, maxrepeat:int, callable, args:list):
+        self.devname:str = devname
+        self.entity = entity
         self.command = command
         self.callable = callable
         self.args:list = args
+        self.maxRepeat:int = maxrepeat
         self.repeatTime:datetime = datetime.now()
 
 class CommandRepeater:
-    def __init__(self, repeatDelay_sec:int):
+    def __init__(self, repeatDelay_sec:int, thread_period_sec:int = 10):
         self.logger: logging.Logger = logging.getLogger('hcs.repeater')
         self.logger.info('Starting command repeater : repeatDelay = '+str(repeatDelay_sec)+' sec')
         self.commands:dict[str,PendingCommand] = {}
         self.repeatDelay:timedelta = timedelta(seconds=repeatDelay_sec)
+        self.thread_period_sec:int = thread_period_sec
         self.repeat_thread: ThreadBase = ThreadBase()
         self.repeat_thread.start(self.__repeat_thread)
 
@@ -30,50 +32,51 @@ class CommandRepeater:
         self.logger.info('Command repeater has stopped')
     
     # Add or replace repeat command
-    def addCommand(self, device:str, command:str, callable, *args):
+    def setCommand(self, entity:str, devname:str, command:str, maxrepeat:int, callable, *args):
+        """ Add or update a repeat command for a specified device
+            maxrepeat: if -1, then the command is repeated until explicitly removed """
         with self.repeat_thread.lock:
-            cmdId:str = CommandRepeater.__get_cmd_id(device,command)
-            self.logger.debug("Adding command to repeater : "+cmdId)
-            self.commands[cmdId] = PendingCommand(device, command, callable, args)
+            cmdId:str = CommandRepeater.__get_cmd_id(entity,command)
+            self.logger.debug("Adding repeat command for <{cmdId}>, device {devname}")
+            self.commands[cmdId] = PendingCommand(entity, devname, command, maxrepeat, callable, args)
 
-    def getCommand(self, device:str, command:str) -> PendingCommand:
+    def getCommand(self, entity:str, command:str) -> PendingCommand:
         with self.repeat_thread.lock:
-            cmdId:str = CommandRepeater.__get_cmd_id(device,command)
+            cmdId:str = CommandRepeater.__get_cmd_id(entity,command)
             if cmdId in self.commands:
                 return self.commands[cmdId]
         return None
 
-    def removeCommand(self, device:str, command:str):
+    def removeCommand(self, entity:str, command:str):
+        """ Remove a repeat command if actually in repeater """
         with self.repeat_thread.lock:
-            cmdId:str = CommandRepeater.__get_cmd_id(device,command)
+            cmdId:str = CommandRepeater.__get_cmd_id(entity,command)
             if cmdId in self.commands:
-                self.logger.debug("Removing command for repeater : "+cmdId)
+                self.logger.debug("Removing repeat command for <{cmdId}>, device {self.commands[cmdId].devname}")
                 self.commands.pop(cmdId)
 
-    def remove_device_commands(self, devname:str):
+    def removeAllCommands(self, entity:str):
         to_delete:list = []
         with self.repeat_thread.lock:
             for cmdId in self.commands:
-                if self.commands[cmdId].device == devname:
+                if self.commands[cmdId].entity == entity:
                     to_delete.append(cmdId)
             for cmdId in to_delete:
-                self.logger.debug("Removing command for repeater : "+cmdId)
+                self.logger.debug("Removing repeat command for <{cmdId}>, device {self.commands[cmdId].devname}")
                 self.commands.pop(cmdId)
 
-    def set_device_name(self, old_name:str, new_name:str):
+    def setDeviceNameInCommands(self, old_name:str, new_name:str):
+        """ Rename the device in all commands for this device.
+            For logging purpose only as device name is only used for logging """
         to_rename:list = []
         with self.repeat_thread.lock:
             for cmdId in self.commands:
-                if self.commands[cmdId].device == old_name:
-                    to_rename.append(cmdId)
-            for cmdId in to_rename:
-                self.logger.debug("Renaming command for repeater : "+cmdId)
-                cmd = self.commands.pop(cmdId)
-                cmd.device = new_name
-                new_cmdId:str = CommandRepeater.__get_cmd_id(cmd.device,cmd.command)
-                self.commands[new_cmdId] = cmd
+                if self.commands[cmdId].devname == old_name:
+                    self.logger.debug("Renaming device in repeat command <{cmdId}> :  {self.commands[cmdId].devname} => {new_name}")
+                    self.commands[cmdId].devname == new_name
 
     def repeatCommands(self):
+        """ Repeat all commands that have reached their timeout (repeat time) """
         #self.logger.debug("repeatCommands()")        
         repeatList:list[PendingCommand] = []
         with self.repeat_thread.lock:
@@ -85,17 +88,22 @@ class CommandRepeater:
                     repeatList.append(cmd)
 
         for cmd in repeatList:
-            self.logger.warning("Repeat command after "+str(actualDuration.seconds)+" sec -> device:'"+cmd.device+"', command:'"+cmd.command+"', args:'"+str(cmd.args)+"'")
+            self.logger.warning("Repeat command after "+str(actualDuration.seconds)+" sec -> device:'"+cmd.entity+"', command:'"+cmd.command+"', args:'"+str(cmd.args)+"'")
             try:
                 cmd.callable(*cmd.args)
             except Exception as e:
                 self.logger.error("Exception during repeat call : "+str(e))
             cmd.repeatTime = datetime.now()
+            if cmd.maxRepeat > 0: cmd.maxRepeat = cmd.maxRepeat - 1
+            if cmd.maxRepeat == 0:
+                self.logger.info("command <{cmdId}> has reached max-repeat for '{cmd.devname}'")
+                self.removeCommand(cmd.entity, cmd.command)
+
 
     # Thread that trigger the repeatition of commands after delay
     def __repeat_thread(self):
         self.logger.info('Command repeater thread started')
-        while self.repeat_thread.wait(10):
+        while self.repeat_thread.wait(self.thread_period_sec):
             self.repeatCommands()
         self.logger.info('Command repeater thread has stopped')
 

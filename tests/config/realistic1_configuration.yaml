@@ -1,134 +1,133 @@
-version: 8
 devices:
 - Boiler:
-    entity: frisquet_boiler_pid_climate
+    entity: e_boiler
     protocol:
       name: mqtt_ha
       params:
-        device_base_topic: homeassistant/climate/frisquet_boiler_pid_climate
+        device_base_topic: homeassistant/climate/e_boiler
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - MyChild1:
-    entity: valve_danfoss_2_thermostat
+    entity: e_mychild1
     protocol:
       name: mqtt_ha
       params:
-        device_base_topic: homeassistant/climate/valve_danfoss_2_thermostat
+        device_base_topic: homeassistant/climate/e_mychild1
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - MyChild2:
-    entity: valve_danfoss_9
+    entity: e_mychild2
     protocol:
       name: mqtt_ha
       params:
-        device_base_topic: homeassistant/climate/valve_danfoss_9
+        device_base_topic: homeassistant/climate/e_mychild2
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - Parents:
-    entity: valve_danfoss_4_thermostat
+    entity: e_parents
     protocol:
       name: mqtt_ha
       params:
-        device_base_topic: homeassistant/climate/valve_danfoss_4_thermostat
+        device_base_topic: homeassistant/climate/e_parents
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - LivingRoom:
-    entity: danfoss_etrv0100_3_thermostat
+    entity: e_livingroom
     protocol:
       name: mqtt_ha
       params:
-        device_base_topic: homeassistant/climate/danfoss_etrv0100_3_thermostat
+        device_base_topic: homeassistant/climate/e_livingroom
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - Office:
-    entity: valve_danfoss_6_thermostat
+    entity: e_office
     protocol:
       name: mqtt_ha
       params:
-        device_base_topic: homeassistant/climate/valve_danfoss_6_thermostat
+        device_base_topic: homeassistant/climate/e_office
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - Kitchen:
-    entity: Kitchen
+    entity: e_kitchen
     protocol:
       name: mqtt_ha
       params:
-        device_base_topic: homeassistant/climate/Kitchen
+        device_base_topic: homeassistant/climate/e_kitchen
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - Shower:
-    entity: valve_sde_thermostat
+    entity: e_shower
     protocol:
       name: mqtt_ha
       params:
-        device_base_topic: homeassistant/climate/valve_sde_thermostat
+        device_base_topic: homeassistant/climate/e_shower
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - DiningRoom:
-    entity: valve_danfoss_5_thermostat
+    entity: e_diningroom
     protocol:
       name: mqtt_ha
       params:
-        device_base_topic: homeassistant/climate/valve_danfoss_5_thermostat
+        device_base_topic: homeassistant/climate/e_diningroom
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 - Closet:
-    entity: valve_sonoff_2_thermostat
+    entity: e_closet
     protocol:
       name: mqtt_ha
       params:
-        device_base_topic: homeassistant/climate/valve_sonoff_2_thermostat
+        device_base_topic: homeassistant/climate/e_closet
         on_current_temp_subtopic: current_temperature
+        on_last_updated_subtopic: last_updated
         on_max_temp_subtopic: max_temp
         on_min_temp_subtopic: min_temp
         on_setpoint_subtopic: temperature
         on_state_subtopic: state
-        on_last_updated_subtopic: last_updated
         set_setpoint_subtopic: new_setpoint
 protocols:
   mqtt:
@@ -913,16 +912,19 @@ settings:
   auto_discovery:
   - device_base_topic: homeassistant/climate
     friendly_name_subtopic: friendly_name
-    on_last_updated_subtopic: last_updated
     on_current_temp_subtopic: current_temperature
+    on_last_updated_subtopic: last_updated
     on_max_temp_subtopic: max_temp
     on_min_temp_subtopic: min_temp
     on_setpoint_subtopic: temperature
     on_state_subtopic: state
     protocol_name: mqtt_ha
     set_setpoint_subtopic: new_setpoint
+  controller:
+    lost_device_delay_hour: 5
   message_repeater:
     repeat_delay_sec: 120
   scheduler:
     init_delay_sec: 20
     manual_mode_reset_event: setpoint_change
+version: 8

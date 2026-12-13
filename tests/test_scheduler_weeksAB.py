@@ -37,8 +37,8 @@ class TestScheduler_weekA_weekB:
         global expected_setpoints
 
         if self.step == 1:
-            expected_setpoints = {'LivingRoom': (15.0, False), 'Boiler': (16.0, False), 'DiningRoom': (15.0, False), 'Kitchen': (15.0, False), 'MyChild1': (16.5, False),
-                                'MyChild2': (18.5, False), 'Parents': (14.0, False), 'Closet': (15.5, False), 'Shower': (18.5, False), 'Office': (15.0, False)}
+            expected_setpoints = {'e_livingroom': (15.0, False), 'e_boiler': (16.0, False), 'e_diningroom': (15.0, False), 'e_kitchen': (15.0, False), 'e_mychild1': (16.5, False),
+                                  'e_mychild2': (18.5, False), 'e_parents': (14.0, False), 'e_closet': (15.5, False), 'e_shower': (18.5, False), 'e_office': (15.0, False)}
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 2
             # going to next time slot
@@ -47,7 +47,7 @@ class TestScheduler_weekA_weekB:
         
         elif self.step == 2:
             # only 'Shower' must change
-            expected_setpoints['Shower'] = (14.0, False)
+            expected_setpoints['e_shower'] = (14.0, False)
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 3
             # Going to next time slot
@@ -56,8 +56,8 @@ class TestScheduler_weekA_weekB:
 
         elif self.step == 3:
             # 'WakingUp' temperature set
-            expected_setpoints = {'LivingRoom': (15.0, False), 'Boiler': (17.5, False), 'DiningRoom': (16.5, False), 'Kitchen': (16.5, False), 'MyChild1': (16.5, False),
-                                'MyChild2': (19.0, False), 'Parents': (16.0, False), 'Closet': (17.5, False), 'Shower': (14.0, False), 'Office': (15.0, False)}
+            expected_setpoints = {'e_livingroom': (15.0, False), 'e_boiler': (17.5, False), 'e_diningroom': (16.5, False), 'e_kitchen': (16.5, False), 'e_mychild1': (16.5, False),
+                                  'e_mychild2': (19.0, False), 'e_parents': (16.0, False), 'e_closet': (17.5, False), 'e_shower': (14.0, False), 'e_office': (15.0, False)}
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 4
             # Going to next time slot
@@ -66,7 +66,7 @@ class TestScheduler_weekA_weekB:
         
         elif self.step == 4:
             # only 'Shower' must change
-            expected_setpoints['Shower'] = (18.5, False)
+            expected_setpoints['e_shower'] = (18.5, False)
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 5
             # Going to next time slot
@@ -75,8 +75,8 @@ class TestScheduler_weekA_weekB:
 
         elif self.step == 5:
             # 'DayTime/NotPresent' temperature set
-            expected_setpoints = {'LivingRoom': (15.0, False), 'Boiler': (15.5, False), 'DiningRoom': (15.0, False), 'Kitchen': (15.0, False), 'MyChild1': (14.5, False),
-                                'MyChild2': (16.0, False), 'Parents': (14.0, False), 'Closet': (16.0, False), 'Shower': (18.5, False), 'Office': (15.0, False)}
+            expected_setpoints = {'e_livingroom': (15.0, False), 'e_boiler': (15.5, False), 'e_diningroom': (15.0, False), 'e_kitchen': (15.0, False), 'e_mychild1': (14.5, False),
+                                  'e_mychild2': (16.0, False), 'e_parents': (14.0, False), 'e_closet': (16.0, False), 'e_shower': (18.5, False), 'e_office': (15.0, False)}
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 6
             # Going to next time slot
@@ -85,7 +85,7 @@ class TestScheduler_weekA_weekB:
 
         elif self.step == 6:
             # only 'Shower' must change
-            expected_setpoints['Shower'] = (15.0, False)
+            expected_setpoints['e_shower'] = (15.0, False)
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 7
             # Going to next time slot
@@ -94,11 +94,11 @@ class TestScheduler_weekA_weekB:
 
         elif self.step == 7:
             # 'DayTime/Present' temperature set
-            expected_setpoints['Boiler'] = (17.5, False)
-            expected_setpoints['MyChild1'] = (16.5, False)
-            expected_setpoints['LivingRoom'] = (17.0, False)
-            expected_setpoints['Kitchen'] = (17.0, False)
-            expected_setpoints['DiningRoom'] = (17.0, False)
+            expected_setpoints['e_boiler'] = (17.5, False)
+            expected_setpoints['e_mychild1'] = (16.5, False)
+            expected_setpoints['e_livingroom'] = (17.0, False)
+            expected_setpoints['e_kitchen'] = (17.0, False)
+            expected_setpoints['e_diningroom'] = (17.0, False)
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 8
             # Going to next time slot
@@ -107,8 +107,8 @@ class TestScheduler_weekA_weekB:
 
         elif self.step == 8:
             # 'Evening' temperature set
-            expected_setpoints = {'LivingRoom': (18.0, False), 'Boiler': (17.5, False), 'DiningRoom': (16.5, False), 'Kitchen': (16.5, False), 'MyChild1': (17.0, False),
-                                'MyChild2': (20.0, False), 'Parents': (16.0, False), 'Closet': (17.5, False), 'Shower': (15.0, False), 'Office': (15.0, False)}
+            expected_setpoints = {'e_livingroom': (18.0, False), 'e_boiler': (17.5, False), 'e_diningroom': (16.5, False), 'e_kitchen': (16.5, False), 'e_mychild1': (17.0, False),
+                                  'e_mychild2': (20.0, False), 'e_parents': (16.0, False), 'e_closet': (17.5, False), 'e_shower': (15.0, False), 'e_office': (15.0, False)}
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 9
             # Going to next time slot
@@ -117,7 +117,7 @@ class TestScheduler_weekA_weekB:
         
         elif self.step == 9:
             # only 'Shower' must change
-            expected_setpoints['Shower'] = (18.5, False)
+            expected_setpoints['e_shower'] = (18.5, False)
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 10
             # Going to next time slot
@@ -126,8 +126,8 @@ class TestScheduler_weekA_weekB:
         
         elif self.step == 10:
             # 'Night' temperature set
-            expected_setpoints = {'LivingRoom': (15.0, False), 'Boiler': (16.0, False), 'DiningRoom': (15.0, False), 'Kitchen': (15.0, False), 'MyChild1': (16.5, False),
-                                'MyChild2': (18.5, False), 'Parents': (14.0, False), 'Closet': (15.5, False), 'Shower': (18.5, False), 'Office': (15.0, False)}
+            expected_setpoints = {'e_livingroom': (15.0, False), 'e_boiler': (16.0, False), 'e_diningroom': (15.0, False), 'e_kitchen': (15.0, False), 'e_mychild1': (16.5, False),
+                                  'e_mychild2': (18.5, False), 'e_parents': (14.0, False), 'e_closet': (15.5, False), 'e_shower': (18.5, False), 'e_office': (15.0, False)}
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = -1
             scheduler.stop()
@@ -135,8 +135,8 @@ class TestScheduler_weekA_weekB:
         elif self.step == 21:
             # 'DayTime/NotPresent' temperature set
             # => In Week A, the change does not occur at 14:20 but at 16:50 
-            expected_setpoints = {'LivingRoom': (15.0, False), 'Boiler': (15.5, False), 'DiningRoom': (15.0, False), 'Kitchen': (15.0, False), 'MyChild1': (14.5, False),
-                                'MyChild2': (16.0, False), 'Parents': (14.0, False), 'Closet': (16.0, False), 'Shower': (15.0, False), 'Office': (15.0, False)}
+            expected_setpoints = {'e_livingroom': (15.0, False), 'e_boiler': (15.5, False), 'e_diningroom': (15.0, False), 'e_kitchen': (15.0, False), 'e_mychild1': (14.5, False),
+                                  'e_mychild2': (16.0, False), 'e_parents': (14.0, False), 'e_closet': (16.0, False), 'e_shower': (15.0, False), 'e_office': (15.0, False)}
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 22
             # Going to next time slot
@@ -145,19 +145,19 @@ class TestScheduler_weekA_weekB:
 
         elif self.step == 22:
             # 'DayTime/Present' temperature set
-            expected_setpoints['Boiler'] = (17.5, False)
-            expected_setpoints['MyChild1'] = (16.5, False)
-            expected_setpoints['LivingRoom'] = (17.0, False)
-            expected_setpoints['Kitchen'] = (17.0, False)
-            expected_setpoints['DiningRoom'] = (17.0, False)
+            expected_setpoints['e_boiler'] = (17.5, False)
+            expected_setpoints['e_mychild1'] = (16.5, False)
+            expected_setpoints['e_livingroom'] = (17.0, False)
+            expected_setpoints['e_kitchen'] = (17.0, False)
+            expected_setpoints['e_diningroom'] = (17.0, False)
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = -1
             scheduler.stop()
 
         elif self.step == 31:
             # 'WakingUp' temperature set
-            expected_setpoints = {'LivingRoom': (15.0, False), 'Boiler': (17.5, False), 'DiningRoom': (16.5, False), 'Kitchen': (16.5, False), 'MyChild1': (16.5, False),
-                                'MyChild2': (19.0, False), 'Parents': (16.0, False), 'Closet': (17.5, False), 'Shower': (14.0, False), 'Office': (15.0, False)}
+            expected_setpoints = {'e_livingroom': (15.0, False), 'e_boiler': (17.5, False), 'e_diningroom': (16.5, False), 'e_kitchen': (16.5, False), 'e_mychild1': (16.5, False),
+                                  'e_mychild2': (19.0, False), 'e_parents': (16.0, False), 'e_closet': (17.5, False), 'e_shower': (14.0, False), 'e_office': (15.0, False)}
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 32
             # Going to next time slot
@@ -166,7 +166,7 @@ class TestScheduler_weekA_weekB:
 
         elif self.step == 32:
             # only 'Shower' must change
-            expected_setpoints['Shower'] = (18.5, False)
+            expected_setpoints['e_shower'] = (18.5, False)
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 33
             # Going to next time slot
@@ -175,8 +175,8 @@ class TestScheduler_weekA_weekB:
 
         elif self.step == 33:
             # 'DayTime/Present' temperature set for boiler and living room and 'DayTime/Comfort' for office
-            expected_setpoints = {'LivingRoom': (17.0, False), 'Boiler': (17.5, False), 'DiningRoom': (15.0, False), 'Kitchen': (15.0, False), 'MyChild1': (14.5, False),
-                                'MyChild2': (16.0, False), 'Parents': (14.0, False), 'Closet': (16.0, False), 'Shower': (18.5, False), 'Office': (17.0, False)}
+            expected_setpoints = {'e_livingroom': (17.0, False), 'e_boiler': (17.5, False), 'e_diningroom': (15.0, False), 'e_kitchen': (15.0, False), 'e_mychild1': (14.5, False),
+                                  'e_mychild2': (16.0, False), 'e_parents': (14.0, False), 'e_closet': (16.0, False), 'e_shower': (18.5, False), 'e_office': (17.0, False)}
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 34
             # Going to next time slot
@@ -185,10 +185,10 @@ class TestScheduler_weekA_weekB:
 
         elif self.step == 34:
             # 'DayTime/Present' temperature set
-            expected_setpoints['Shower'] = (15.0, False)
-            expected_setpoints['MyChild1'] = (16.5, False)
-            expected_setpoints['Kitchen'] = (17.0, False)
-            expected_setpoints['DiningRoom'] = (17.0, False)
+            expected_setpoints['e_shower'] = (15.0, False)
+            expected_setpoints['e_mychild1'] = (16.5, False)
+            expected_setpoints['e_kitchen'] = (17.0, False)
+            expected_setpoints['e_diningroom'] = (17.0, False)
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 35
             # Going to next time slot
@@ -197,8 +197,8 @@ class TestScheduler_weekA_weekB:
         
         elif self.step == 35:
             # 'Evening' temperature set, office still in 'DayTime/Comfort'
-            expected_setpoints = {'LivingRoom': (18.0, False), 'Boiler': (17.5, False), 'DiningRoom': (16.5, False), 'Kitchen': (16.5, False), 'MyChild1': (17.0, False),
-                                'MyChild2': (20.0, False), 'Parents': (16.0, False), 'Closet': (17.5, False), 'Shower': (15.0, False), 'Office': (17.0, False)}
+            expected_setpoints = {'e_livingroom': (18.0, False), 'e_boiler': (17.5, False), 'e_diningroom': (16.5, False), 'e_kitchen': (16.5, False), 'e_mychild1': (17.0, False),
+                                  'e_mychild2': (20.0, False), 'e_parents': (16.0, False), 'e_closet': (17.5, False), 'e_shower': (15.0, False), 'e_office': (17.0, False)}
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 36
             # Going to next time slot
@@ -207,7 +207,7 @@ class TestScheduler_weekA_weekB:
 
         elif self.step == 36:
             # only 'Office' must change
-            expected_setpoints['Office'] = (15.0, False)
+            expected_setpoints['e_office'] = (15.0, False)
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = -1
             scheduler.stop()
@@ -237,7 +237,7 @@ class TestScheduler_weekA_weekB:
             prot = devparams['protocol']
             client_name = prot['name']
             protparams = prot['params']
-            self.devices[devname] = Device(devname, devparams['entity'], "", client_name, protparams)
+            self.devices[devparams['entity']] = Device(devname, devparams['entity'], "", client_name, protparams)
 
         self.step = step
         global scheduler
@@ -245,7 +245,8 @@ class TestScheduler_weekA_weekB:
                         self, self.devices,
                         1,
                         'setpoint_change',
-                        0.2)
+                        0.2,
+                        False)
         
         scheduler.set_test_date(datetime.datetime.fromisoformat(start_date))
         

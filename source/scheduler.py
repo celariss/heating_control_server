@@ -8,7 +8,7 @@ from thread_base import ThreadBase
 
 class SchedulerCallbacks:
     # setpoints :
-    #  - Each key is a device name, each value a couple (setpoint, isManual) for value
+    #  - Each key is a device entity, each value a couple (setpoint, isManual) for value
     #  - a (None, False) value means that the device has no scheduled setpoint
     #  - a (None, True) means that the device is in manual mode (out of schedule)
     #  - ALL known devices must have a defined or None setpoint
@@ -23,22 +23,24 @@ class Scheduler:
                  devices:dict[str,Device],
                  init_delay_sec:int,
                  manual_mode_reset_event,
-                 thread_wait_time:float = None):
+                 thread_wait_time:float = None,
+                 always_notify_caller:bool = False):
+        ### always_notify_caller: id True, zcheduler thread will always notify caller of devices setpoints, even is none have changed ###
         
         self.logger = logging.getLogger('hcs.scheduler')
         self.logger.info('Starting scheduler')
         self.config_scheduler = copy.deepcopy(config_scheduler)
         self.callbacks = callbacks
-        self.devices:dict[str,Device] = devices
-        # dict key is device name
-        self.current_setpoints: dict[str,tuple[float, datetime.datetime]] = {}
-        self.active_schedule_changed = False
+        self.devices:dict[str,Device] = devices # dict key is entity name
+        self.current_setpoints: dict[str,tuple[float, datetime.datetime]] = {} # dict key is entity name
+        self.update_setpoints_now = False # set to True to force thread to compute setpoints immediatly
         self.init_delay:int = init_delay_sec
         self.manual_mode_reset_event = manual_mode_reset_event
         # for testing purpose : a test date replaces the actual date
         self.test_date = None
 
         # thread_wait_time is used for testing purpose
+        self.always_notify_caller:bool = always_notify_caller
         self.thread_wait_time = thread_wait_time
         self.active_schedule_thread: ThreadBase = ThreadBase()
         self.active_schedule_thread.start(self.__follow_active_schedule_thread)
@@ -72,12 +74,12 @@ class Scheduler:
     def on_active_schedule_changed(self, active_schedule):
         self.config_scheduler['active_schedule'] = active_schedule
         # reset manual mode for all devices
-        for devname in self.__get_devices_in_manual_mode():
-            self.logger.info("Device['"+devname+"'] is going out of manual setpoint mode")
-            self.devices[devname].exitManualMode()
+        for device in self.__get_devices_in_manual_mode().values():
+            self.logger.info("Device['"+device.name+"'] is going out of manual setpoint mode")
+            self.devices[device.entity].exitManualMode()
         with self.active_schedule_thread.lock:
             # notify the thread that active schedule has changed
-            self.active_schedule_changed = True
+            self.update_setpoints_now = True
 
     def on_devices(self, devices:dict[str,Device], scheduler:dict):
         with self.active_schedule_thread.lock:
@@ -89,18 +91,18 @@ class Scheduler:
             if result[0]:
                 self.current_setpoints = result[2]
 
-    def refresh_setpoint(self, device_name:str):
-        ### send the current scheduled setpoint to device_name
-
-        if device_name in self.devices and device_name in self.current_setpoints:
+    def refresh_setpoint(self, device_entity:str):
+        ### Force immediate processing of given device setpoint
+        ### (call this function when some important value has changed in device)
+        if device_entity in self.devices and device_entity in self.current_setpoints:
             # Update the current setpoints so that the schedule thread
             # does not refresh an other device than device_name
             result = self.get_setpoints(self.__get_current_date())
             if result[0]:
                 self.current_setpoints = result[2]
             # now we remove device_name to force the refresh
-            self.current_setpoints.pop(device_name)
-            self.active_schedule_changed = True
+            self.current_setpoints.pop(device_entity)
+            self.update_setpoints_now = True
 
     def set_scheduler(self, scheduler:dict):
         active_changed = self.config_scheduler['active_schedule'] != scheduler['active_schedule']
@@ -110,7 +112,7 @@ class Scheduler:
         else:
             with self.active_schedule_thread.lock:
                 # notify the thread that active schedule content may has changed
-                self.active_schedule_changed = True
+                self.update_setpoints_now = True
 
     # for testing purpose : a test date replaces the actual date
     def set_test_date(self, test_date:datetime = None):
@@ -124,18 +126,19 @@ class Scheduler:
 
     # Called by the controller when new devices are connected
     # This method must notify the setpoint of only new devices present in current schedule
+    # param new_visible_devices: list of entities
     def on_devices_connect(self, new_visible_devices: list[str]):
         with self.active_schedule_thread.lock:
             new_setpoints: dict[str,tuple[float, datetime.datetime]] = {}
-            for device_name in new_visible_devices:
-                if device_name in self.current_setpoints:
-                    new_setpoints[device_name] = self.current_setpoints[device_name]
+            for entity in new_visible_devices:
+                if entity in self.current_setpoints:
+                    new_setpoints[entity] = self.current_setpoints[entity]
             # We must comply to the callbacks.apply_devices_setpoints prototype
             schedule_setpoints = self.__get_controller_setpoints(new_setpoints, True)
             self.callbacks.apply_devices_setpoints(schedule_setpoints)
 
     # get the setpoints of devices for given date/time
-    # return (status, active_schedule_alias, dict of [device_name, setpoint)
+    # return (status, active_schedule_alias, dict of [device_entity, setpoint)
     #         where each setpoint is actually a tuple (setpoint, current_timeslot_start_time)
     # note : in case of no active schedule, the method returns (True, None, {})
     # note : only devices that have actual setpoints are present in the result
@@ -165,8 +168,9 @@ class Scheduler:
                         if timeslot:
                             for device_name in schedule_item['devices']:
                                 setpoint:float = self.__get_setpoint(schedule, device_name, timeslot)
-                                if setpoint != None and not device_name in setpoints:
-                                    setpoints[device_name] = (setpoint, timeslot['start_time'])
+                                entity = self.__get_device_entity(device_name)
+                                if entity != None and setpoint != None and not entity in setpoints:
+                                    setpoints[entity] = (setpoint, timeslot['start_time'])
                         index = index+1
             
                 return (True, active_alias, setpoints)
@@ -254,19 +258,19 @@ class Scheduler:
         :rtype: dict[str,tuple[float,str]]
         """
         result:dict[str,tuple[float,datetime.datetime,str]] = {}
-        for devname in sp1:
-            if not devname in sp2:
-                result[devname] = (sp1[devname][0], '-')
+        for entity in sp1:
+            if not entity in sp2:
+                result[entity] = (sp1[entity][0], '-')
             else:
-                diff_setpoint:bool = sp1[devname][0] != sp2[devname][0]
-                diff_timeslot:bool = sp1[devname][1] != sp2[devname][1]
+                diff_setpoint:bool = sp1[entity][0] != sp2[entity][0]
+                diff_timeslot:bool = sp1[entity][1] != sp2[entity][1]
                 if diff_setpoint:
-                    result[devname] = (sp2[devname][0], 'setpoint')
+                    result[entity] = (sp2[entity][0], 'setpoint')
                 elif diff_timeslot:
-                    result[devname] = (sp2[devname][0], 'timeslot')
-        for devname in sp2:
-            if not devname in sp1:
-                result[devname] = (sp2[devname][0], '+')
+                    result[entity] = (sp2[entity][0], 'timeslot')
+        for entity in sp2:
+            if not entity in sp1:
+                result[entity] = (sp2[entity][0], '+')
         return result
 
 
@@ -274,6 +278,12 @@ class Scheduler:
     # PRIVATE METHODS
     ################################################################################
 
+    def __get_device_entity(self, device_name:str) -> str|None:
+        for device in self.devices.values():
+            if device.name == device_name:
+                return device.entity
+        return None
+    
     # For testing purpose, the current date can be hooked.
     # The Scheduler never gets datetime.now() directly
     def __get_current_date(self):
@@ -291,10 +301,10 @@ class Scheduler:
     
     def __get_devices_in_manual_mode(self) -> dict[str, Device]:
         result:dict[str, Device] = {}
-        for name in self.devices:
-            device = self.devices[name]
+        for entity in self.devices:
+            device = self.devices[entity]
             if device.isInManualMode():
-                result[name] = device
+                result[entity] = device
         return result
     
     def __get_setpoint(self, schedule, device_name, timeslot) -> float:
@@ -314,18 +324,18 @@ class Scheduler:
         devices_in_manual_mode:dict[str, Device] = self.__get_devices_in_manual_mode()
         # We must comply to the callbacks.apply_devices_setpoints prototype :
         #   1) We add devices that have a setpoint in given "setpoints"
-        for devname in setpoints:
-            if not devname in devices_in_manual_mode:
-                item = setpoints[devname]
-                result_setpoints[devname] = (item[0], False)
+        for entity in setpoints:
+            if not entity in devices_in_manual_mode:
+                item = setpoints[entity]
+                result_setpoints[entity] = (item[0], False)
         if not only_new_devices:
             #   2) We add devices that are in manual mode
-            for devname in devices_in_manual_mode:
-                result_setpoints[devname] = (None, True)
+            for entity in devices_in_manual_mode:
+                result_setpoints[entity] = (None, True)
             #   3) We add devices that are not in given "setpoints" with a None setpoint
-            for devname in self.devices:
-                if not devname in result_setpoints:
-                    result_setpoints[devname] = (None, False)
+            for entity in self.devices:
+                if not entity in result_setpoints:
+                    result_setpoints[entity] = (None, False)
         return result_setpoints
 
     # Thread that triggers the change of devices setpoint
@@ -355,9 +365,9 @@ class Scheduler:
                     manual_time = None
                     if type(self.manual_mode_reset_event) is int:
                         manual_time = datetime.timedelta(hours = self.manual_mode_reset_event)
-                    for name in self.devices:
-                        if name in devices_in_manual_mode:
-                            device = self.devices[name]
+                    for entity in self.devices:
+                        if entity in devices_in_manual_mode:
+                            device = self.devices[entity]
                             switch2auto = False
                             # 1) The manual mode reset setting in set to a integer (nb of hours)
                             if type(self.manual_mode_reset_event) is int:
@@ -365,17 +375,17 @@ class Scheduler:
                                     switch2auto = True
                             # 2) The manual mode reset setting in set to a 'timeslot_change'
                             elif self.manual_mode_reset_event == 'timeslot_change':
-                                if (name in self.current_setpoints) != (name in new_setpoints):
+                                if (entity in self.current_setpoints) != (entity in new_setpoints):
                                     switch2auto = True
-                                elif (name in self.current_setpoints) and (name in new_setpoints):
-                                    if self.current_setpoints[name][1] != new_setpoints[name][1]:
+                                elif (entity in self.current_setpoints) and (entity in new_setpoints):
+                                    if self.current_setpoints[entity][1] != new_setpoints[entity][1]:
                                         switch2auto = True
                             # 3) The manual mode reset setting in set to a 'setpoint_change'
                             elif self.manual_mode_reset_event == 'setpoint_change':
-                                if (not name in self.current_setpoints) and (name in new_setpoints):
+                                if (not entity in self.current_setpoints) and (entity in new_setpoints):
                                     switch2auto = True
-                                elif (name in self.current_setpoints) and (name in new_setpoints):
-                                    if self.current_setpoints[name][0] != new_setpoints[name][0]:
+                                elif (entity in self.current_setpoints) and (entity in new_setpoints):
+                                    if self.current_setpoints[entity][0] != new_setpoints[entity][0]:
                                         switch2auto = True
                             # 4) in all cases, if the current setpoint is identical to the scheduled,
                             #    or if the device is not in the current shedule, it can go out of manual mode
@@ -386,14 +396,14 @@ class Scheduler:
                                 self.logger.info("Device['"+device.name+"'] is going out of manual setpoint mode")
                                 device.exitManualMode()
                                 bDiff = True
-                                devices_in_manual_mode.pop(name)
+                                devices_in_manual_mode.pop(entity)
                             else:
                                 # This device must NOT go back to scheduled setpoint
-                                if name in diffs: diffs.pop(name)
+                                if entity in diffs: diffs.pop(entity)
 
                     
                     # Something has changed since last call ?
-                    if len(diffs)>0 or bDiff:
+                    if len(diffs)>0 or bDiff or self.always_notify_caller:
                         self.current_setpoints = new_setpoints
                         self.logger.debug("New setpoints to apply for schedule '"+str(result[1])+"': "+str(self.current_setpoints))
                         # We must comply to the callbacks.apply_devices_setpoints prototype
@@ -415,9 +425,9 @@ class Scheduler:
                     delay = delay + 2
                     if isAlive:
                         with self.active_schedule_thread.lock:
-                            # let's see if current shedule has changed
-                            if self.active_schedule_changed:
-                                self.active_schedule_changed = False
+                            # let's see if current schedule / devices have changed
+                            if self.update_setpoints_now:
+                                self.update_setpoints_now = False
                                 delay = waitNextMinuteDelay
                             
         self.logger.info('Scheduler thread has stopped')

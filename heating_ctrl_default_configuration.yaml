@@ -1,12 +1,14 @@
 # This is a minimal configuration file that allows the server to start
-version: 7
+version: 8
 
 settings:
+  controller:
+    lost_device_delay_hour: 5
   auto_discovery:
   - protocol_name: mqtt_ha
     device_base_topic: homeassistant/climate/
     friendly_name_subtopic: friendly_name
-    last_updated_subtopic: last_updated
+    on_last_updated_subtopic: last_updated
     on_current_temp_subtopic: current_temperature
     on_setpoint_subtopic: temperature
     on_state_subtopic: state

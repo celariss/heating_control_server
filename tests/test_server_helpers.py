@@ -73,11 +73,13 @@ class TSHelpers:
 
     def find_device(dev_name:str)->dict:
         devices = json.loads(FakeMQTTClient.instance.published_messages[on_devices_topic])
+        found = None
         if isinstance(devices, list):
             for device in devices:
                 if isinstance(device, dict) and 'name' in device and device['name']==dev_name:
-                    return device
-        return None
+                    assert found == None
+                    found = device
+        return found
     
     def count_dev_references(dev_name:str)->int:
         count:int = 0

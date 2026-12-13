@@ -323,6 +323,7 @@ class TestServer:
         assert '"node": "device#1"' in FakeMQTTClient.instance.published_messages[response_topic]
         caplog.records.clear()
 
+        # Now we delete a "free" device
         cmdname = "delete_device"
         params = {"name": "device#2"}
         FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)

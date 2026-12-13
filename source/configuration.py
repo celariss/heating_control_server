@@ -89,6 +89,9 @@ class Configuration:
     ########################################################################################
     # Get methods
     ########################################################################################
+    def get_device_lost_delay(self):
+        return self.settings['controller']['lost_device_delay_hour']
+
     def get_auto_discovery(self) -> list[dict]:
         if 'auto_discovery' in self.settings:
             return self.settings['auto_discovery']
@@ -190,16 +193,16 @@ class Configuration:
             return CfgError(ECfgError.BAD_REFERENCE, '/devices', None, {'reference':device_name}, self.logger)
         
         # Looking for device_name in temperature sets and schedules
-        err:bool = Configuration.__is_device_in_tempsets(self.get_temperature_sets(), device_name)
-        if not err:
+        is_ref:bool = Configuration.__is_device_in_tempsets(self.get_temperature_sets(), device_name)
+        if not is_ref:
             for schedule in self.get_schedules():
-                err = err or Configuration.__is_device_in_tempsets(self.get_temperature_sets(schedule['alias']), device_name)
-                if err: break
+                is_ref = is_ref or Configuration.__is_device_in_tempsets(self.get_temperature_sets(schedule['alias']), device_name)
+                if is_ref: break
                 for item in schedule['schedule_items']:
                     l:list = item['devices']
-                    err = device_name in l
-                    if err: break
-        if err:
+                    is_ref = device_name in l
+                    if is_ref: break
+        if is_ref:
             return CfgError(ECfgError.REFERENCED_NODE, '/devices/'+device_name, None, {}, self.logger)
         
         for device in self.configdata['devices']:
@@ -819,13 +822,24 @@ class Configuration:
             save = True
         settings = self.configdata['settings']
 
+        if not 'controller' in settings:
+            settings['controller'] = {}
+            save = True
+        controller = settings['controller']
+        lost_device_delay = Configuration.get(controller, 'lost_device_delay_hour', None)
+        if lost_device_delay:
+            lost_device_delay = toInt(lost_device_delay, self.logger, 'Invalid value in settings.controller.lost_device_delay_hour : ', min=0)
+        if not lost_device_delay:
+            controller['lost_device_delay_hour'] = 5
+            save = True
+
         if not 'message_repeater' in settings:
             settings['message_repeater'] = {}
             save = True
         repeater = settings['message_repeater']
         repeat_delay = Configuration.get(repeater, 'repeat_delay_sec', None)
         if repeat_delay:
-            repeat_delay = toInt(repeat_delay, self.logger, 'Invalid value in settings.message_repeater.repeat_delay_sec : ')
+            repeat_delay = toInt(repeat_delay, self.logger, 'Invalid value in settings.message_repeater.repeat_delay_sec : ', min=30)
         if not repeat_delay:
             repeater['repeat_delay_sec'] = 120
             save = True
@@ -836,7 +850,7 @@ class Configuration:
         scheduler = settings['scheduler']
         init_delay = Configuration.get(scheduler, 'init_delay_sec', None)
         if init_delay:
-            init_delay = toInt(init_delay, self.logger, 'Invalid value in settings.scheduler.init_delay_sec : ')
+            init_delay = toInt(init_delay, self.logger, 'Invalid value in settings.scheduler.init_delay_sec : ', min=1)
         if not init_delay:
             scheduler['init_delay_sec'] = 20
             save = True

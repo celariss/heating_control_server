@@ -1,12 +1,18 @@
 version: 8 # version of the file format, do not edit
 
 settings:
+  controller:
+    # delay before declaring a device as lost (delay after having received the last "last updated" message) 
+    # if 0, then lost devices detection is disabled
+    lost_device_delay_hour: 5
   message_repeater:
     # delay, after a setpoint has been sent, before a new attempt is made
     # (in case the device does not acknowledge the change in time)
+    # min value : 30
     repeat_delay_sec: 120
   scheduler:
     # delay, after program has started, before the scheduler is initiated
+    # min value : 1
     init_delay_sec: 20
   # (OPTIONAL) detect any new device published on the MQTT broker and
   # add it to the "devices" section of the configuration file

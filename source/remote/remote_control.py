@@ -11,13 +11,17 @@ import logging
 
 class RemoteControl:
     def __init__(self,
-        config_remote_control, devices: dict[str,Device], available_devices: dict[str, Device],
+        config_remote_control, devices: dict[str,Device], discovered_devices: dict[str, Device],
         server_version:str, callbacks:RemoteControlCallbacks):
         """
         :param config_remote_control: _description_
         :type config_remote_control: _type_
-        :param devices: _description_
+        :param devices: dictionary key is entity name
         :type devices: dict[str,Device]
+        :param discovered_devices: dictionary key is entity name
+        :type discovered_devices: dict[str,Device]
+        :param server_version: _description_
+        :type server_version: str
         :param callbacks: _description_
         :type callbacks: RemoteControlCallbacks
         :raises CfgError: in case of error in protocol settings
@@ -33,7 +37,7 @@ class RemoteControl:
             # Only MQTT protocol is known so far
             if protocol_type == MQTTProtocolHandler.get_config_type():
                 remote = MQTTRemoteClient(remote_name, config_remote, callbacks.get_client_by_name(client_name),
-                                          devices, available_devices, server_version, callbacks)
+                                          devices, discovered_devices, server_version, callbacks)
             else:
                 self.logger.error("Invalid configuration for remote_control '"+protocol_type+"': unknown protocol type '"+protocol_type+"'")
                 return
@@ -58,9 +62,9 @@ class RemoteControl:
         return res
     
     ## send current device data to all clients
-    def send_device_data(self, device_name: str):
+    def send_device_data(self, device:Device):
         for name in self.remotes:
-            self.remotes[name].send_device_data(device_name)
+            self.remotes[name].send_device_data(device)
 
     def on_client_connect(self, client_name):
         for remote in self.get_remotes_by_client_name(client_name):
@@ -110,9 +114,9 @@ class RemoteControl:
         for remote in self.remotes.values():
             remote.on_devices(devices)
 
-    def on_available_devices(self, devices:dict[str,Device]):
+    def on_discovered_devices(self, devices:dict[str,Device]):
         for remote in self.remotes.values():
-            remote.on_available_devices(devices)
+            remote.on_discovered_devices(devices)
 
     def on_server_response(self, remote_name:str, context:any, status:str, error:dict=None):
         self.logger.info("Sending server response to remote '"+remote_name+"' : status="+status+", cmd="+context+(", error="+str(error) if error else ""));

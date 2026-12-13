@@ -15,15 +15,15 @@ from errors import *
 
 
 class MQTTRemoteClient(RemoteClientBase):
-    def __init__(self, remote_name, config_remote_client, client: object, devices: dict[str, Device], available_devices: dict[str, Device], server_version:str, callbacks: RemoteControlCallbacks):
+    def __init__(self, remote_name, config_remote_client, client: object, devices: dict[str, Device], discovered_devices: dict[str, Device], server_version:str, callbacks: RemoteControlCallbacks):
         self.logger = logging.getLogger('hcs.mqttremoteclient')
         self.config_remote_client = config_remote_client
         # list of devices declared in configuration file
-        # dictionary key is device name
+        # dictionary key is entity name
         self.devices: dict[str,Device] = {}
         # list of devices published by automation server
         # dictionary key is entity name
-        self.available_devices: dict[str,Device] = available_devices
+        self.discovered_devices: dict[str,Device] = discovered_devices
         self.callbacks = callbacks
         self.remote_name = remote_name
         self.config_protocol = config_remote_client['protocol']
@@ -75,25 +75,25 @@ class MQTTRemoteClient(RemoteClientBase):
 
     def on_devices(self, devices: dict[str, Device]):
         # Remove topic of devices that do not exist anymore
-        for devname in self.devices:
-            if not devname in devices:
-                mqttid:str = MQTTRemoteClient.__str2mqtt(devname)
+        for deventity in self.devices:
+            if not deventity in devices:
+                mqttid:str = MQTTRemoteClient.__str2mqtt(self.devices[deventity].name)
                 self.__remove_device_topic(mqttid)
         # must publish data for new devices (current temp & setpoint)
         publish_list:list = []
-        for devname in devices:
-            if not devname in self.devices:
-                publish_list.append(devname)
+        for entity in devices:
+            if not entity in self.devices:
+                publish_list.append(entity)
         # publish devices list
         self.devices = copy.copy(devices)
         self.__publish_devices()
         # and data for new ones
-        for devname in publish_list:
-            self.send_device_data(self.devices[devname])
+        for entity in publish_list:
+            self.send_device_data(self.devices[entity])
 
-    def on_available_devices(self, devices: dict[str, Device]):
-        self.available_devices = devices
-        self.__publish_available_devices()
+    def on_discovered_devices(self, devices: dict[str, Device]):
+        self.discovered_devices = devices
+        self.__publish_discovered_devices()
 
     def __str2mqtt(string: str):
         return string.replace('+', '_').replace('#', '_').replace('$', '_')
@@ -113,10 +113,10 @@ class MQTTRemoteClient(RemoteClientBase):
         self.client.publish(data_json, self.send_devices_topic, retain=True)
         self.logger.debug(data_json)
 
-    def __publish_available_devices(self):
+    def __publish_discovered_devices(self):
         data_json = '['
         i = 0
-        for device in self.available_devices.values():
+        for device in self.discovered_devices.values():
             entity:str = device.entity
             if i > 0:
                 data_json = data_json + ','
@@ -141,13 +141,13 @@ class MQTTRemoteClient(RemoteClientBase):
         self.client.subscribe(self.send_device_states_base_topic+'/#', 1)
 
         self.__publish_devices()
-        self.__publish_available_devices()
+        self.__publish_discovered_devices()
 
     def on_client_disconnect(self):
         pass
 
     def on_server_alive(self, is_alive: bool):
-        self.logger.debug('on_server_alive()')
+        #self.logger.debug('on_server_alive()')
         topic = self.send_is_alive_topic
         if is_alive:
             data_json = json.dumps(
@@ -254,13 +254,12 @@ class MQTTRemoteClient(RemoteClientBase):
                 self.on_server_response(context, 'failure', err.to_dict())
 
     def send_device_data(self, device:Device):
-        #device: Device = self.devices[device.name]
         mqttid:str = MQTTRemoteClient.__str2mqtt(device.name)
         topic = self.__get_device_states_topic(mqttid)
         data_json = json.dumps(
             {"current_temp": device.current_temperature,
              "setpoint": device.setpoint,
-             "state": str(device.is_available()).lower(),
+             "state": str(device.available).lower(),
              "min_temp": device.min_temperature,
              "max_temp": device.max_temperature,
              }, default=str)
@@ -272,7 +271,7 @@ class MQTTRemoteClient(RemoteClientBase):
 
     def __get_device_states_topic(self, mqttid:str) -> str:
         return self.send_device_states_base_topic + '/' + mqttid
-
+        
     def on_device_state(self, device:Device):
         self.send_device_data(device)
 

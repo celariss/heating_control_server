@@ -36,31 +36,31 @@ class TestSchedulerManualMode2:
         if self.step == 1:
             sleep(0.2) # To be sure that the scheduler variable has been set
             # Step #1 : the 3 devices have a scheduled setpoint
-            assert cmp_dico(setpoints, {'Dev1':(18.0,False), 'Dev2':(17.0,False), 'Dev3':(20.0,False)})
-            self.devices['Dev1'].scheduled_setpoint = 18.0
-            self.devices['Dev2'].scheduled_setpoint = 17.0
-            self.devices['Dev3'].scheduled_setpoint = 20.0
+            assert cmp_dico(setpoints, {'e_dev1':(18.0,False), 'e_dev2':(17.0,False), 'e_dev3':(20.0,False)})
+            self.devices['e_dev1'].scheduled_setpoint = 18.0
+            self.devices['e_dev2'].scheduled_setpoint = 17.0
+            self.devices['e_dev3'].scheduled_setpoint = 20.0
             self.step = 2
 
             # Now we put the Dev1 device in manual mode (with a 15° setpoint)
-            self.devices['Dev1'].setpoint = 15.0
-            scheduler.on_device_setpoint(self.devices['Dev1'])
+            self.devices['e_dev1'].setpoint = 15.0
+            scheduler.on_device_setpoint(self.devices['e_dev1'])
             # We wait until a timeslot change. The scheduler will detect a change for Dev2 setpoint
         elif self.step == 2:
             # Step #2 :
-            # - The device 'Dev1' is still in manual mode
-            # - The device 'Dev2' has a new setpoint
-            assert cmp_dico(setpoints, {'Dev1':(None,True), 'Dev2':(19.0,False), 'Dev3':(20.0,False)})
-            self.devices['Dev2'].scheduled_setpoint = 19.0
-            self.devices['Dev3'].scheduled_setpoint = 20.0
+            # - The device 'e_dev1' is still in manual mode
+            # - The device 'e_dev2' has a new setpoint
+            assert cmp_dico(setpoints, {'e_dev1':(None,True), 'e_dev2':(19.0,False), 'e_dev3':(20.0,False)})
+            self.devices['e_dev2'].scheduled_setpoint = 19.0
+            self.devices['e_dev3'].scheduled_setpoint = 20.0
             self.step = 3
 
             # Putting Dev1 after the end of the manual duration
-            self.devices['Dev1'].manual_setpoint_date = datetime.datetime.now()-datetime.timedelta(hours=2)
+            self.devices['e_dev1'].manual_setpoint_date = datetime.datetime.now()-datetime.timedelta(hours=2)
             # The scheduler will detect a change on Dev1 and will call this callback on its own
         elif self.step == 3:
-            # Step #3 : The device 'Dev1' must be back on its scheduled setpoint (on second timeslot)
-            assert cmp_dico(setpoints, {'Dev1':(16.0,False), 'Dev2':(19.0,False), 'Dev3':(20.0,False)})
+            # Step #3 : The device 'e_dev1' must be back on its scheduled setpoint (on second timeslot)
+            assert cmp_dico(setpoints, {'e_dev1':(16.0,False), 'e_dev2':(19.0,False), 'e_dev3':(20.0,False)})
             self.step = -1
             scheduler.stop()
         
@@ -68,38 +68,38 @@ class TestSchedulerManualMode2:
         elif self.step == 11:
             sleep(0.2) # To be sure that the scheduler variable has been set
             # Step #11 : the 3 devices have a scheduled setpoint
-            assert cmp_dico(setpoints, {'Dev1':(18.0,False), 'Dev2':(17.0,False), 'Dev3':(20.0,False)})
-            self.devices['Dev1'].scheduled_setpoint = 18.0
-            self.devices['Dev2'].scheduled_setpoint = 17.0
-            self.devices['Dev3'].scheduled_setpoint = 20.0
+            assert cmp_dico(setpoints, {'e_dev1':(18.0,False), 'e_dev2':(17.0,False), 'e_dev3':(20.0,False)})
+            self.devices['e_dev1'].scheduled_setpoint = 18.0
+            self.devices['e_dev2'].scheduled_setpoint = 17.0
+            self.devices['e_dev3'].scheduled_setpoint = 20.0
             self.step = 12
 
             # Now we put the Dev1 device in manual mode (with a 15° setpoint)
-            self.devices['Dev1'].setpoint = 15.0
-            scheduler.on_device_setpoint(self.devices['Dev1'])
+            self.devices['e_dev1'].setpoint = 15.0
+            scheduler.on_device_setpoint(self.devices['e_dev1'])
             # We wait until a timeslot change. The scheduler will detect a change for devices #1 and #2
         elif self.step == 12:
             # Step #12 : Both devices must be back on scheduled setpoints (on second timeslot)
-            assert cmp_dico(setpoints, {'Dev1':(16.0,False), 'Dev2':(19.0,False), 'Dev3':(20.0,False)})
-            self.devices['Dev1'].scheduled_setpoint = 16.0
-            self.devices['Dev2'].scheduled_setpoint = 19.0
-            self.devices['Dev3'].scheduled_setpoint = 20.0
+            assert cmp_dico(setpoints, {'e_dev1':(16.0,False), 'e_dev2':(19.0,False), 'e_dev3':(20.0,False)})
+            self.devices['e_dev1'].scheduled_setpoint = 16.0
+            self.devices['e_dev2'].scheduled_setpoint = 19.0
+            self.devices['e_dev3'].scheduled_setpoint = 20.0
             self.step = 13
 
             # Now we put the Dev1 device in manual mode once again (with a 15° setpoint)
-            self.devices['Dev1'].setpoint = 15.0
-            scheduler.on_device_setpoint(self.devices['Dev1'])
+            self.devices['e_dev1'].setpoint = 15.0
+            scheduler.on_device_setpoint(self.devices['e_dev1'])
             # We wait until a timeslot change (for Dev3). The scheduler will detect a change for Dev3.
         elif self.step == 13:
             # Step 13 : Dev1 must still be in manual mode (indeed, its another timeslot that ended)
-            assert cmp_dico(setpoints, {'Dev1':(None,True), 'Dev2':(19.0,False), 'Dev3':(19.0,False)})
-            self.devices['Dev2'].scheduled_setpoint = 19.0
-            self.devices['Dev3'].scheduled_setpoint = 19.0
+            assert cmp_dico(setpoints, {'e_dev1':(None,True), 'e_dev2':(19.0,False), 'e_dev3':(19.0,False)})
+            self.devices['e_dev2'].scheduled_setpoint = 19.0
+            self.devices['e_dev3'].scheduled_setpoint = 19.0
             self.step = 14
             # We wait until a timeslot change. The scheduler will detect a change for devices #1 and #2
         elif self.step == 14:
             # Step #14 : Device #1 must go back to scheduled setpoint even if the setpoint is the same
-            assert cmp_dico(setpoints, {'Dev1':(16.0,False), 'Dev2':(17.0,False), 'Dev3':(19.0,False)})
+            assert cmp_dico(setpoints, {'e_dev1':(16.0,False), 'e_dev2':(17.0,False), 'e_dev3':(19.0,False)})
             self.step = -1
             scheduler.stop()
 
@@ -107,38 +107,38 @@ class TestSchedulerManualMode2:
         elif self.step == 21:
             sleep(0.2) # To be sure that the scheduler variable has been set
             # Step #21 : the 3 devices have a scheduled setpoint
-            assert cmp_dico(setpoints, {'Dev1':(18.0,False), 'Dev2':(17.0,False), 'Dev3':(20.0,False)})
-            self.devices['Dev1'].scheduled_setpoint = 18.0
-            self.devices['Dev2'].scheduled_setpoint = 17.0
-            self.devices['Dev3'].scheduled_setpoint = 20.0
+            assert cmp_dico(setpoints, {'e_dev1':(18.0,False), 'e_dev2':(17.0,False), 'e_dev3':(20.0,False)})
+            self.devices['e_dev1'].scheduled_setpoint = 18.0
+            self.devices['e_dev2'].scheduled_setpoint = 17.0
+            self.devices['e_dev3'].scheduled_setpoint = 20.0
             self.step = 22
 
             # Now we put the Dev3 device in manual mode (with a 15° setpoint)
-            self.devices['Dev3'].setpoint = 15.0
-            scheduler.on_device_setpoint(self.devices['Dev3'])
+            self.devices['e_dev3'].setpoint = 15.0
+            scheduler.on_device_setpoint(self.devices['e_dev3'])
             # We wait until a timeslot change. The scheduler will detect a change for devices #1 and #2
         elif self.step == 22:
             # Step #12 : Dev3 must be still in manual mode (scheduled setpoint is still 20.0)
-            assert cmp_dico(setpoints, {'Dev1':(16.0,False), 'Dev2':(19.0,False), 'Dev3':(None,True)})
-            self.devices['Dev1'].scheduled_setpoint = 16.0
-            self.devices['Dev2'].scheduled_setpoint = 19.0
+            assert cmp_dico(setpoints, {'e_dev1':(16.0,False), 'e_dev2':(19.0,False), 'e_dev3':(None,True)})
+            self.devices['e_dev1'].scheduled_setpoint = 16.0
+            self.devices['e_dev2'].scheduled_setpoint = 19.0
             self.step = 23
             # We wait until a timeslot change.
         elif self.step == 23:
             # Step 23 : Dev3 is back on auto mode
-            assert cmp_dico(setpoints, {'Dev1':(16.0,False), 'Dev2':(19.0,False), 'Dev3':(19.0,False)})
-            self.devices['Dev1'].scheduled_setpoint = 16.0
-            self.devices['Dev2'].scheduled_setpoint = 19.0
-            self.devices['Dev3'].scheduled_setpoint = 19.0
+            assert cmp_dico(setpoints, {'e_dev1':(16.0,False), 'e_dev2':(19.0,False), 'e_dev3':(19.0,False)})
+            self.devices['e_dev1'].scheduled_setpoint = 16.0
+            self.devices['e_dev2'].scheduled_setpoint = 19.0
+            self.devices['e_dev3'].scheduled_setpoint = 19.0
             self.step = 24
 
             # Now we put the Dev3 device in manual mode again (with a 15° setpoint)
-            self.devices['Dev3'].setpoint = 15.0
-            scheduler.on_device_setpoint(self.devices['Dev3'])
+            self.devices['e_dev3'].setpoint = 15.0
+            scheduler.on_device_setpoint(self.devices['e_dev3'])
             # We wait until a timeslot change.
         elif self.step == 24:
             # Step #24 : Dev3 must be still in manual mode (scheduled setpoint is still 19.0)
-            assert cmp_dico(setpoints, {'Dev1':(16.0,False), 'Dev2':(17.0,False), 'Dev3':(None,True)})
+            assert cmp_dico(setpoints, {'e_dev1':(16.0,False), 'e_dev2':(17.0,False), 'e_dev3':(None,True)})
             self.step = -1
             scheduler.stop()
 
@@ -193,7 +193,7 @@ class TestSchedulerManualMode2:
             prot = devparams['protocol']
             client_name = prot['name']
             protparams = prot['params']
-            self.devices[devname] = Device(devname, devparams['entity'], "", client_name, protparams)
+            self.devices[devparams['entity']] = Device(devname, devparams['entity'], "", client_name, protparams)
 
         self.step = step
         global scheduler
@@ -201,7 +201,8 @@ class TestSchedulerManualMode2:
                         self, self.devices,
                         0,
                         manual_mode_reset_event,
-                        0.2)
+                        0.2,
+                        False)
         
         scheduler.active_schedule_thread.join()
         scheduler = None

@@ -3,9 +3,10 @@ __author__      = "Jérôme Cuq"
 from datetime import datetime, timedelta, timezone
 
 DEVICE_DEFAULT_UPDATED_DATE = datetime.fromisoformat("1000-01-01T01:00:00.000000+00:00")
-HOURS_BEFORE_DEVICE_IS_CONSIDERED_NOT_AVAILABLE = 5
 
 class Device:
+    lost_device_delay = 5
+
     def __init__(self, dev_name:str, entity:str, protocol_type:str, protocol_client_name:str, protocol_params: dict):
         self.entity:str = entity
         ### entity is the unique identifier of the device in the protocol,
@@ -28,10 +29,15 @@ class Device:
         self.manual_setpoint_date:datetime = None
         self.reachable:bool = False # if device is reachable by the server
         self.last_updated:datetime = DEVICE_DEFAULT_UPDATED_DATE
+        self.available:bool = False
 
-    def is_available(self) -> bool:
+    def update_available(self):
         ### A device is considered available if it is reachable and has been updated recently
-        return self.reachable and (self.last_updated > (datetime.now(timezone.utc)-timedelta(hours=HOURS_BEFORE_DEVICE_IS_CONSIDERED_NOT_AVAILABLE)))
+        if Device.lost_device_delay > 0:
+            limit_time:datetime = datetime.now(timezone.utc)-timedelta(hours=Device.lost_device_delay)
+            self.available = self.reachable and (self.last_updated > limit_time)
+        else:
+            self.available = self.reachable
 
     def hasScheduledSetpoint(self) -> bool:
         return self.scheduled_setpoint != None

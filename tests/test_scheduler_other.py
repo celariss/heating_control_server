@@ -56,7 +56,7 @@ class TestSchedulerOther:
             # The scheduler will take into account the new active schedule and call this callback on its own
         elif self.step == 2:
             # Step #2 : the 2 devices have a scheduled setpoint from the new active schedule
-            assert cmp_dico(setpoints, {'Dev3':(19.0,False)}, ignore_missing=True)
+            assert cmp_dico(setpoints, {'e_dev3':(19.0,False)}, ignore_missing=True)
             self.step = -1
             scheduler.stop()
 
@@ -65,14 +65,14 @@ class TestSchedulerOther:
             self.step = 12
             # Step #11 : some devices have a scheduled setpoint
              # Step #1 : the 3 devices have a scheduled setpoint
-            assert cmp_dico(setpoints, {'Dev1':(18.0,False), 'Dev2':(17.0,False), 'Dev3':(20.0,False)})
+            assert cmp_dico(setpoints, {'e_dev1':(18.0,False), 'e_dev2':(17.0,False), 'e_dev3':(20.0,False)})
             #          now we simulate a device connection event
-            scheduler.on_devices_connect(['Dev3', 'Dev4'])
+            scheduler.on_devices_connect(['e_dev3', 'e_dev4'])
 
         elif self.step == 12:
             # Step #12 : Only Dev3 device must be present in notified setpoints
             # no change on Dev1 and Dev2, and Dev4 is not in schedule, so no setpoint expected for them
-            assert cmp_dico(setpoints, {'Dev3': (20.0, False)})
+            assert cmp_dico(setpoints, {'e_dev3': (20.0, False)})
             self.step = -1
             scheduler.stop()
 
@@ -102,7 +102,7 @@ class TestSchedulerOther:
             prot = devparams['protocol']
             client_name = prot['name']
             protparams = prot['params']
-            self.devices[devname] = Device(devname, devparams['entity'], "", client_name, protparams)
+            self.devices[devparams['entity']] = Device(devname, devparams['entity'], "", client_name, protparams)
 
         self.step = 1
         manual_mode_reset_event = 1
@@ -111,7 +111,8 @@ class TestSchedulerOther:
                         self, self.devices,
                         0,
                         manual_mode_reset_event,
-                        0.2)
+                        0.2,
+                        False)
         
         scheduler.active_schedule_thread.join()
         scheduler = None
@@ -161,7 +162,7 @@ class TestSchedulerOther:
             prot = devparams['protocol']
             client_name = prot['name']
             protparams = prot['params']
-            self.devices[devname] = Device(devname, devparams['entity'], "", client_name, protparams)
+            self.devices[devparams['entity']] = Device(devname, devparams['entity'], "", client_name, protparams)
 
         self.step = 11
         manual_mode_reset_event = 1
@@ -170,7 +171,8 @@ class TestSchedulerOther:
                         self, self.devices,
                         0,
                         manual_mode_reset_event,
-                        0.2)
+                        0.2,
+                        False)
         
         scheduler.active_schedule_thread.join()
         scheduler = None

@@ -6,7 +6,7 @@ from .remote_control_callbacks import RemoteControlCallbacks
 class RemoteClientBase:
     def __init__(self,
             remote_name:str, config_remote_client: dict, devices: dict[str,Device],
-            available_devices: dict[str, Device], server_version:str, callbacks:RemoteControlCallbacks):
+            discovered_devices: dict[str, Device], server_version:str, callbacks:RemoteControlCallbacks):
         """_summary_
 
         :param remote_name: _description_
@@ -71,7 +71,7 @@ class RemoteClientBase:
     def on_devices(self, devices:dict[str,Device]):
         pass
 
-    def on_available_devices(self, devices:dict[str,Device]):
+    def on_discovered_devices(self, devices:dict[str,Device]):
         pass
 
     def on_server_response(self, context:any, status:str, error:dict=None):

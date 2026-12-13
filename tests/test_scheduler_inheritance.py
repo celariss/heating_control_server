@@ -34,8 +34,8 @@ class TestScheduler_inheritance:
         global expected_setpoints
 
         if self.step == 1:
-            expected_setpoints = {'LivingRoom': (15.0, False), 'Boiler': (16.0, False), 'DiningRoom': (15.0, False), 'Kitchen': (15.0, False), 'MyChild1': (16.5, False),
-                                'MyChild2': (18.5, False), 'Parents': (14.0, False), 'Closet': (15.5, False), 'Shower': (15.0, False), 'Office': (15.0, False)}
+            expected_setpoints = {'e_livingroom': (15.0, False), 'e_boiler': (16.0, False), 'e_diningroom': (15.0, False), 'e_kitchen': (15.0, False), 'e_mychild1': (16.5, False),
+                                'e_mychild2': (18.5, False), 'e_parents': (14.0, False), 'e_closet': (15.5, False), 'e_shower': (15.0, False), 'e_office': (15.0, False)}
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = 2
             # going to next time slot
@@ -44,8 +44,8 @@ class TestScheduler_inheritance:
 
         elif self.step == 2:
             # 'DayTime/NotPresent' temperature set
-            expected_setpoints = {'LivingRoom': (17.5, False), 'Boiler': (17.5, False), 'DiningRoom': (17.5, False), 'Kitchen': (17.0, False), 'MyChild1': (17.0, False),
-                                'MyChild2': (18.5, False), 'Parents': (16.0, False), 'Closet': (17.5, False), 'Shower': (15.0, False), 'Office': (15.0, False)}
+            expected_setpoints = {'e_livingroom': (17.5, False), 'e_boiler': (17.5, False), 'e_diningroom': (17.5, False), 'e_kitchen': (17.0, False), 'e_mychild1': (17.0, False),
+                                'e_mychild2': (18.5, False), 'e_parents': (16.0, False), 'e_closet': (17.5, False), 'e_shower': (15.0, False), 'e_office': (15.0, False)}
             assert cmp_dico(setpoints, expected_setpoints)
             self.step = -1
             scheduler.stop()
@@ -69,7 +69,7 @@ class TestScheduler_inheritance:
             prot = devparams['protocol']
             client_name = prot['name']
             protparams = prot['params']
-            self.devices[devname] = Device(devname, devparams['entity'], "", client_name, protparams)
+            self.devices[devparams['entity']] = Device(devname, devparams['entity'], "", client_name, protparams)
 
         self.step = step
         global scheduler
@@ -77,7 +77,8 @@ class TestScheduler_inheritance:
                         self, self.devices,
                         1,
                         'setpoint_change',
-                        0.2)
+                        0.2,
+                        True)
         
         scheduler.set_test_date(datetime.datetime.fromisoformat(start_date))
         

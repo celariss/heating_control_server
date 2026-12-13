@@ -159,6 +159,6 @@ settings:
     protocol_name: mqtt_ha
     set_setpoint_subtopic: new_setpoint
   message_repeater:
-    repeat_delay_sec: 1
+    repeat_delay_sec: 30
   scheduler:
     init_delay_sec: 1
