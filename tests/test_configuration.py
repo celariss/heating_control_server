@@ -83,3 +83,46 @@ class TestConfiguration:
         assert find_first_error(caplog)
         assert "scheduler.settings.manual_mode_reset_event" in caplog.text
         assert "25" in caplog.text
+
+    def test_add_device_error(self, caplog):
+        config:Configuration = Configuration(config_path, 'good_', auto_save=False)
+        err:CfgError = config.add_device('Dev1', 'entity', 'mqtt_ha', {'a':'b'})
+        assert err.id == ECfgError.DUPLICATE_UNIQUE_KEY
+        assert 'key' in err.params
+        assert err.params['key'] == 'Dev1'
+
+        err = config.add_device('NewDev', 'valve_2', 'mqtt_ha', {'a':'b'})
+        assert err.id == ECfgError.DUPLICATE_UNIQUE_KEY
+        assert 'key' in err.params
+        assert err.params['key'] == 'valve_2'
+
+    def test_change_device_name_error(self, caplog):
+        config:Configuration = Configuration(config_path, 'good_', auto_save=False)
+        err:CfgError = config.change_device_name('Dev1', 'Dev2')
+        assert err.id == ECfgError.DUPLICATE_UNIQUE_KEY
+        assert 'key' in err.params
+        assert err.params['key'] == 'Dev2'
+
+        err = config.change_device_name('NewDev', 'Dev5')
+        assert err.id == ECfgError.BAD_REFERENCE
+        assert 'reference' in err.params
+        assert err.params['reference'] == 'NewDev'
+
+    def test_change_device_entity_error(self, caplog):
+        config:Configuration = Configuration(config_path, 'good_', auto_save=False)
+        err:CfgError = config.change_device_entity('Dev1', 'valve_2', {})
+        assert err.id == ECfgError.DUPLICATE_UNIQUE_KEY
+        assert 'key' in err.params
+        assert err.params['key'] == 'valve_2'
+
+        err = config.change_device_entity('NewDev', 'entity', {})
+        assert err.id == ECfgError.BAD_REFERENCE
+        assert 'reference' in err.params
+        assert err.params['reference'] == 'NewDev'
+
+    def test_delete_device_error(self, caplog):
+            config:Configuration = Configuration(config_path, 'good_', auto_save=False)
+            err:CfgError = config.delete_device('MyDev')
+            assert err.id == ECfgError.BAD_REFERENCE
+            assert 'reference' in err.params
+            assert err.params['reference'] == 'MyDev'

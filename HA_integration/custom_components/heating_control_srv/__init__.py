@@ -182,6 +182,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
 
     # clean all previously published climate entities on MQTT (to avoid stale data)
     await async_clean_topics("homeassistant/climate")
+    await asyncio.sleep(0.5)
 
     # Get the configuration stored in HA for this integration
     ha_data = hass.data.setdefault(DOMAIN, {})
@@ -217,9 +218,27 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
     
     return True
     
-async def async_unload_entry(hass, entry):
+async def async_unload_entry(hass: HomeAssistant, config_entry: config_entries.ConfigEntry):
     """Unload config entry."""
     _LOGGER.debug("%s.async_unload_entry()",DOMAIN)
+
+    # clean all published climate entities on MQTT
+    # Check that MQTT component is available
+    if not await mqtt.async_wait_for_mqtt_client(hass):
+        _LOGGER.error("The MQTT broker is not available")
+    else:
+        async def delete_message(msg: mqtt.ReceiveMessage) -> None:
+            """Fonction exécutée à chaque réception sur le topic."""
+            # Publish empty payload with retain=True to remove topics
+            if msg.retain==True:
+                await mqtt.async_publish(hass, msg.topic, "", qos=1, retain=True)
+
+        base_topic = 'homeassistant/climate'
+        unsubscribe = await mqtt.async_subscribe(hass, base_topic+'/#', delete_message, qos=0)
+        config_entry.async_on_unload(unsubscribe)
+        await asyncio.sleep(0.5)
+        _LOGGER.info("Cleaned all topics under '%s'", base_topic)
+        
     
     # called when an integration instance is removed from HA
     _LOGGER.info('stopping Controller')
@@ -227,10 +246,10 @@ async def async_unload_entry(hass, entry):
         hass.data[DOMAIN][DATA_SERVER].stop()
 
     # Remove options_update_listener.
-    hass.data[DOMAIN][entry.entry_id]["unsub_options_update_listener"]()
+    hass.data[DOMAIN][config_entry.entry_id]["unsub_options_update_listener"]()
 
     # Remove config entry from domain.
-    hass.data[DOMAIN].pop(entry.entry_id)
+    hass.data[DOMAIN].pop(config_entry.entry_id)
 
     return True
     

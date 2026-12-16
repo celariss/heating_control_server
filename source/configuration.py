@@ -173,8 +173,8 @@ class Configuration:
         devices:dict = self.get_devices()
         if device_name in devices:
             return CfgError(ECfgError.DUPLICATE_UNIQUE_KEY, '/devices', None, {'key':device_name}, self.logger)
-        if device_name=='':
-            return CfgError(ECfgError.BAD_VALUE, '/devices', None, {'value':str(device_name)}, self.logger)
+        if self.__get_device_by_entity(entity):
+            return CfgError(ECfgError.DUPLICATE_UNIQUE_KEY, '/devices.entity', None, {'key':entity}, self.logger)
         self.configdata['devices'].append({device_name: {'entity':entity,'protocol':{'name':client_name, 'params':protocol_params}}})
         self.__save()
         return None
@@ -182,7 +182,9 @@ class Configuration:
     def change_device_entity(self, device_name:str, entity:str, protocol_params:dict) -> CfgError:
         device:dict = self.get_device(device_name)
         if not device:
-            return CfgError(ECfgError.MISSING_VALUE, '/devices', None, {'value':device_name}, self.logger)
+            return CfgError(ECfgError.BAD_REFERENCE, '/devices', None, {'reference':device_name}, self.logger)
+        if self.__get_device_by_entity(entity):
+            return CfgError(ECfgError.DUPLICATE_UNIQUE_KEY, '/devices.entity', None, {'key':entity}, self.logger)
         device['entity'] = entity
         device['protocol']['params'] = protocol_params
         self.__save()
@@ -460,13 +462,22 @@ class Configuration:
         if cfgErr: return cfgErr
         if not self.configdata['devices']:
             self.configdata['devices'] = []
+        entities:list = []
+        devnames:list = []
         for device in self.configdata['devices']:
             if len(device)!=1:
                 return CfgError(ECfgError.BAD_VALUE, '/devices', None, {'value':str(device)}, self.logger)
             name:str = list(device.keys())[0]
+            if name in devnames:
+                return CfgError(ECfgError.DUPLICATE_UNIQUE_KEY, '/devices', None, {'key':name}, self.logger)
+            devnames.append(name)
             content:dict = list(device.values())[0]
             cfgErr = self.__check_mandatories(content, ['entity', 'protocol'], '/devices/'+name)
             if cfgErr: return cfgErr
+            entity = content['entity']
+            if entity in entities:
+                return CfgError(ECfgError.DUPLICATE_UNIQUE_KEY, '/devices', None, {'entity':entity}, self.logger)
+            entities.append(entity)
         cfgErr = self.__verify_remote_control_config()
         if cfgErr: return cfgErr
         cfgErr = self.__verify_scheduler_config()
@@ -705,6 +716,12 @@ class Configuration:
     ###################################################################################
     ###                 PRIVATE MEMBERS
     ###################################################################################
+    def __get_device_by_entity(self, entity:str) -> dict:
+        for device in self.get_devices().values():
+            if device['entity'] == entity:
+                return device
+        return None
+    
     def _set_temperature_sets(self, temperature_sets:list[dict], parent:dict) -> CfgError:
         save = None
         if 'temperature_sets' in parent:

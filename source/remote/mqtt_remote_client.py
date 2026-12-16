@@ -70,6 +70,7 @@ class MQTTRemoteClient(RemoteClientBase):
         return self.client_name
 
     def on_scheduler(self, scheduler_config: dict):
+        self.logger.debug("MQTTRemoteClient.on_scheduler()")
         data_json = json.dumps(scheduler_config, default=str)
         self.client.publish(data_json, self.send_scheduler_topic, retain=True)
 
@@ -111,9 +112,10 @@ class MQTTRemoteClient(RemoteClientBase):
                 '", "mqttid": "' + mqttid + '", "srventity":"' + entity + '"}'
         data_json = data_json + ']'
         self.client.publish(data_json, self.send_devices_topic, retain=True)
-        self.logger.debug(data_json)
+        self.logger.debug(f"MQTTRemoteClient.__publish_devices( {data_json} )")
 
     def __publish_discovered_devices(self):
+        self.logger.debug("MQTTRemoteClient.__publish_discovered_devices()")
         data_json = '['
         i = 0
         for device in self.discovered_devices.values():
@@ -128,6 +130,8 @@ class MQTTRemoteClient(RemoteClientBase):
         self.logger.debug(data_json)
 
     def on_client_connect(self):
+        self.logger.debug("MQTTRemoteClient.on_client_connect()")
+        
         # subscribe to commands topic
         self.client.subscribe(self.receive_topic, 1)
 
@@ -144,7 +148,7 @@ class MQTTRemoteClient(RemoteClientBase):
         self.__publish_discovered_devices()
 
     def on_client_disconnect(self):
-        pass
+        self.logger.debug("MQTTRemoteClient.on_client_disconnect()")
 
     def on_server_alive(self, is_alive: bool):
         #self.logger.debug('on_server_alive()')
@@ -159,6 +163,7 @@ class MQTTRemoteClient(RemoteClientBase):
         self.client.publish(data_json, topic, retain=True, qos=1)
 
     def on_client_message(self, message):
+        self.logger.debug(f"MQTTRemoteClient.on_client_message({message.payload})")
         if isinstance(message, mqtt.MQTTMessage):
             command:str = '-'
             context = command
@@ -256,13 +261,14 @@ class MQTTRemoteClient(RemoteClientBase):
     def send_device_data(self, device:Device):
         mqttid:str = MQTTRemoteClient.__str2mqtt(device.name)
         topic = self.__get_device_states_topic(mqttid)
-        data_json = json.dumps(
+        data_json:str = json.dumps(
             {"current_temp": device.current_temperature,
              "setpoint": device.setpoint,
              "state": str(device.available).lower(),
              "min_temp": device.min_temperature,
              "max_temp": device.max_temperature,
              }, default=str)
+        self.logger.debug(f"MQTTRemoteClient.send_device_data({data_json})")
         self.client.publish(data_json, topic, retain=True, qos=1)
 
     def __remove_device_topic(self, mqttid:str):

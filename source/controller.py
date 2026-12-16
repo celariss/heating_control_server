@@ -130,8 +130,8 @@ class Controller(
         self.logger.debug("__set_device_parameter()")
         success:bool = device_entity in self.devices
         if success:
-            self.logger.debug("__set_device_parameter() : device <{device.name}, param <{param_name}>, value <{param_value}>")
             device:Device = self.devices[device_entity]
+            self.logger.debug(f"__set_device_parameter() : device <{device.name}, param <{param_name}>, value <{param_value}>")
             cmd:PendingCommand = self.repeater.getCommand(device_entity, param_name)
             if param_name == 'setpoint':
                 if cmd and device.setpoint==param_value and not force_update:
@@ -142,7 +142,7 @@ class Controller(
                     if cmd and not force_update: curSetpoint = cmd.args[2]
                     if force_update or (curSetpoint != param_value):
                         self.logger.debug("__set_device_parameter() : creating/updating repeat command")
-                        maxrepeat:int = -1
+                        maxrepeat:int = 20
                         if force_update: maxrepeat = 2
                         self.repeater.setCommand(device_entity, device.name, param_name, maxrepeat, self.device_interfaces.set_device_parameter, device, param_name, param_value)
                         self.device_interfaces.set_device_parameter(device, param_name, param_value)
@@ -156,7 +156,7 @@ class Controller(
 
 
     def __lost_devices_detector_thread(self):
-        self.logger.info('lost_devices_detector_thread : thread started - delai between each loop = {self.lost_devices_detector_period_sec} sec')
+        self.logger.info(f'lost_devices_detector_thread : thread started - delai between each loop = {self.lost_devices_detector_period_sec} sec')
         isAlive:bool = True
         while isAlive:
             self.logger.debug('lost_devices_detector_thread : looking for lost devices')
@@ -192,7 +192,7 @@ class Controller(
     #  - a (None, True) means that the device is in manual mode (out of schedule)
     #  - ALL known devices must have a defined or None setpoint
     def apply_devices_setpoints(self, setpoints: dict[str,tuple[float,bool]]):
-        self.logger.info("Applying new setpoints : "+str(setpoints))
+        self.logger.info("Applying new setpoints : "+self.__format_setpoints(setpoints))
         first = True
         for device_entity in setpoints:
             if device_entity in self.devices:
@@ -681,3 +681,10 @@ class Controller(
                 # => With give a force update=True 
                 self.__set_device_parameter(device.entity, "setpoint", device.scheduled_setpoint, True)
         self.remote_control.on_device_state(device)
+
+    def __format_setpoints(self, setpoints: dict[str,tuple[float,bool]]):
+        format:str = ''
+        for entity in setpoints:
+            devname = self.devices[entity].name if entity in self.devices else '???'
+            format += f"{', ' if format!='' else ''}'{entity}({devname})': ({setpoints[entity][0]}, isManual:{setpoints[entity][1]})"
+        return format

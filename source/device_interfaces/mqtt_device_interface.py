@@ -147,7 +147,7 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
             topic = self.__get_mqtt_topic(device.protocol_params, item[0])
             name = item[1]
             if topic:
-                self.logger.debug("["+device.protocol_client_name+"]: {operation} for device['" +
+                self.logger.debug(f"[{device.protocol_client_name}]: {operation} for device['" +
                               device.name+"'] "+name+" with topic '"+topic+"'")
                 self.callbacks.send_message_to_device(device, {'type': operation, 'topic': topic})
 

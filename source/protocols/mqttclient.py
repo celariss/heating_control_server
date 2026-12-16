@@ -8,16 +8,19 @@ __author__      = "Jérôme Cuq"
          https://cedalo.com/blog/understanding-mqtt-qos/
 """
 
+import logging
+
 import paho.mqtt.client as mqtt
 from paho.mqtt.properties import Properties
 from paho.mqtt.packettypes import PacketTypes
-from paho.mqtt.enums import CallbackAPIVersion
+from paho.mqtt.enums import CallbackAPIVersion, MQTTErrorCode
 
 from thread_base import ThreadBase
 
 class MQTTClient:
     # If userdata is not provided (None), it will be set to current instance of MQTTClient on any callback calling
     def __init__(self, clientid, broker, port, user, pwd, transport = "websockets", userdata = None, clean_session=True, ssl = True, mqtt_version = '3'):
+        self.logger: logging.Logger = logging.getLogger('hcs.mqtt')
         self.clientid = clientid
         self.user = user
         self.pwd = pwd
@@ -94,6 +97,7 @@ class MQTTClient:
         return mi.rc == mqtt.MQTT_ERR_SUCCESS
 
     def __connect_thread(self):
+        self.logger.debug(f"MQTTClient.__connect_thread()")
         self.paho_client.username_pw_set(self.user, self.pwd)
         # code for tls secured connection
         if self.ssl:
@@ -103,19 +107,25 @@ class MQTTClient:
         while isAlive:
             if not self.is_connected():
                 try:
+                    err:MQTTErrorCode = MQTTErrorCode.MQTT_ERR_SUCCESS
                     if self.version == '5':
                         properties:Properties=Properties(PacketTypes.CONNECT)
                         properties.SessionExpiryInterval=30*60 # in seconds
-                        self.paho_client.connect(self.broker,
+                        err = self.paho_client.connect(self.broker,
                                     port=self.port,
                                     clean_start=mqtt.MQTT_CLEAN_START_FIRST_ONLY,
                                     properties=properties,
                                     keepalive=60)
                     if self.version == '3':
-                        self.paho_client.connect(self.broker,port=self.port,keepalive=60)
-                    
-                    self.paho_client.loop_start()
-                    return
+                        err = self.paho_client.connect(self.broker,port=self.port,keepalive=60)
+
+                    if err==MQTTErrorCode.MQTT_ERR_SUCCESS:
+                        err = self.paho_client.loop_start()
+                    if err!=MQTTErrorCode.MQTT_ERR_SUCCESS:
+                        self.logger.debug(f"MQTTClient.__connect_thread - connect error ('{err}'), retrying ...")
+                    else:
+                        self.logger.debug("MQTTClient.__connect_thread - SUCCESS")
+                        return
                 
                 except TimeoutError:
                     # Need to try again

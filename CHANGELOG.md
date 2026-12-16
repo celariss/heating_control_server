@@ -1,3 +1,8 @@
+## v1.4.0 (2026-12-15) :
+- Changed primary key for devices dictionaries in all classes
+- fixed devices availability management (autodiscover and autoremove)
+- bug fix : devices list was not updated on server start
+
 ## v1.3.3 (2026-10-25) :
 - HA_integration : Removed need to alter HA configuration.yaml and automations.yaml
   . updated __init__.py to publish changes in climate entities to mqtt

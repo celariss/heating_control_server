@@ -31,6 +31,9 @@ class Device:
         self.last_updated:datetime = DEVICE_DEFAULT_UPDATED_DATE
         self.available:bool = False
 
+    def __str__(self) -> str:
+        return f"entity:'{self.entity}', name:'{self.name}', available: {self.available}"
+
     def update_available(self):
         ### A device is considered available if it is reachable and has been updated recently
         if Device.lost_device_delay > 0:

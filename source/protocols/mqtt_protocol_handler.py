@@ -15,7 +15,7 @@ class MQTTProtocolHandler(ProtocolHandlerBase):
         self.logger: logging.Logger = logging.getLogger('hcs.mqtt')
         self.callbacks: ProtocolHandlerCallbacks = callbacks
         self.is_connected: bool = False
-        self.mqttclients = {}
+        self.mqttclients:dict[str, tuple[MQTTClient, list]] = {}
         self.mqtt_transport = 'websockets' # or 'tcp'
         self.mqtt_clientid = "HeatingControlServer-" + str(random.randint(10000,99999))
         self.ha_status_subscriptions:list = []
@@ -47,8 +47,9 @@ class MQTTProtocolHandler(ProtocolHandlerBase):
         return None
 
     def connect(self):
+        self.logger.debug(f"MQTTProtocolHandler.connect()")
         for clientname in self.mqttclients:
-            client = self.mqttclients[clientname][0]
+            client:MQTTClient = self.mqttclients[clientname][0]
             if not client.is_connected():
                 self.logger.info("Interface '"+clientname+"' : connecting to mqtt broker:'" + client.broker + ":" + str(client.port) + ", 'user:'" + client.user + "'")
                 client.connect()
@@ -118,6 +119,7 @@ class MQTTProtocolHandler(ProtocolHandlerBase):
         self.callbacks.on_protocol_message(MQTTProtocolHandler.get_config_type(), client_name, message)
 
     def __on_connect(self, client:MQTTClient, client_name:str, connect_flags, reasoncode:ReasonCode, properties):
+        self.logger.debug(f"MQTTProtocolHandler.__on_connect('{client_name}': '{reasoncode.getName()}')")
         if reasoncode.getName() != 'Success':
             self.logger.warning("["+client_name+"]: Not connected ! Return Code :" + str(reasoncode.getName()))
             self.callbacks.on_protocol_disconnect(MQTTProtocolHandler.get_config_type(), client_name)
@@ -136,6 +138,7 @@ class MQTTProtocolHandler(ProtocolHandlerBase):
                     self.ha_status_subscriptions.append((client_name,topic))
 
     def __on_disconnect(self, client:MQTTClient, client_name:str, disconnect_flags, reason_code:ReasonCode, properties):
+        self.logger.debug(f"MQTTProtocolHandler.__on_connect('{client_name}')")
         self.logger.info("["+client_name+"]: Disconnected with code: "+str(reason_code.getName()))
         self.is_connected = False
         self.ha_status_subscriptions = []
