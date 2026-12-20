@@ -1,6 +1,6 @@
 __author__ = "Jérôme Cuq"
 
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import datetime, timedelta, timezone
 import common
 import logging
 from device import *
@@ -8,7 +8,6 @@ from errors import *
 from .device_interface_callbacks import DeviceInterfaceCallbacks
 from .device_interface_base import DeviceInterfaceBase
 from protocols.mqtt_protocol_handler import MQTTProtocolHandler
-from device import Device
 import re
 
 
@@ -35,7 +34,7 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
 
     def __init__(self, devices: dict[str, Device], auto_discovery: list[dict], callbacks: DeviceInterfaceCallbacks):
         self.logger = logging.getLogger('hcs.mqttdev')
-        self.protocol_type = MQTTProtocolHandler.get_config_type()
+        self.protocol_type = MQTTProtocolHandler.get_protocol_type()
         self.callbacks: DeviceInterfaceCallbacks = callbacks
         # We check the content of auto_discovery
         err:CfgError = self.__check_auto_discovery(auto_discovery)
@@ -53,10 +52,126 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
         self.devices: dict[str, Device] = devices
         # list of devices published by automation server
         # dictionary key is entity name
-        self.available_devices: dict[str, Device] = {}
+        self.discovered_devices: dict[str, Device] = {}
         self.auto_discovery: list[dict] = auto_discovery
         self.device_topic_re: re.Pattern = re.compile('([^/]+)/([^/]+)/?')
 
+    def stop(self):
+        pass
+
+    def set_device_parameter(self, device: Device, param_name:str, param_value):
+        if param_name == 'setpoint':
+            topic = self.__get_mqtt_topic(
+                device.protocol_params, EDevTopic.set_setpoint_subtopic.value)
+            if topic:
+                self.logger.info("["+device.protocol_client_name+"]: Setting "+param_name +
+                                 " for device['"+device.name+"'] with value '"+str(param_value)+"'")
+                self.callbacks.send_message_to_device(
+                    device, {'type': 'publish', 'topic': topic, 'payload': str(param_value)})
+            else:
+                self.logger.error("Missing topic '"+EDevTopic.set_setpoint_subtopic.value +
+                                  "' in device '"+device.name+"' configuration")
+
+    def on_devices(self, devices: dict[str, Device]):
+        # We check the content of devices
+        self.__check_devices(devices)
+        self.__subscribe_to_devices(devices)
+
+    def on_discovered_devices(self, devices: dict[str, Device]):
+        # We check the content of devices
+        self.__check_devices(devices)
+        self.discovered_devices = devices
+    
+    def on_client_message(self, client_name: str, message):
+        dev:Device
+        for dev in self.devices.values():
+            self.__on_device_message(dev, client_name, message, True)
+        for dev in self.discovered_devices.values():
+            self.__on_device_message(dev, client_name, message, False)
+
+        for item in self.auto_discovery:
+            base_topic = item[EDevTopic.device_base_topic.value] + '/'
+            if item['protocol_name']==client_name and message.topic.startswith(base_topic):
+                match: re.Match = self.device_topic_re.match(message.topic[len(base_topic):])
+                if match:
+                    entity = match.group(1)
+                    if entity != '':
+                        entity = f"{client_name}.{entity}"
+                        command = match.group(2)
+                        device: Device = None
+                        if not entity in self.auto_discovered:
+                            device = Device('', entity, self.protocol_type, client_name, {
+                                EDevTopic.device_base_topic.value: base_topic + entity,
+                                EDevTopic.on_current_temp_subtopic.value: item[EDevTopic.on_current_temp_subtopic.value],
+                                EDevTopic.on_setpoint_subtopic.value: item[EDevTopic.on_setpoint_subtopic.value],
+                                EDevTopic.on_state_subtopic.value: item[EDevTopic.on_state_subtopic.value],
+                                EDevTopic.on_min_temp_subtopic.value: item[EDevTopic.on_min_temp_subtopic.value],
+                                EDevTopic.on_max_temp_subtopic.value: item[EDevTopic.on_max_temp_subtopic.value],
+                                EDevTopic.set_setpoint_subtopic.value: item[EDevTopic.set_setpoint_subtopic.value],
+                                EDevTopic.on_last_updated_subtopic.value: item[EDevTopic.on_last_updated_subtopic.value]
+                            })
+                            self.auto_discovered[entity] = device
+                        else:
+                            device = self.auto_discovered[entity]
+                        self.__on_device_message(device, client_name, message, False)
+
+                        new_lastupdated:str = None
+                        if command == item[EDevTopic.on_last_updated_subtopic.value]:
+                            new_lastupdated = str(message.payload).strip('"\'')
+                        new_name:str = None
+                        if command == item[EAutoDiscoveryTopic.friendly_name_subtopic.value]:
+                            new_name = str(message.payload).strip('"\'')
+                            if device.name == '' and new_name != '':
+                                device.name = new_name
+
+                        if new_lastupdated!=None or new_name!=None:
+                            if entity in self.discovered_devices:
+                                if new_lastupdated == '' or new_name == '':
+                                    self.callbacks.on_removed_device(device)
+                            else:
+                                if new_lastupdated!='' and new_name!='':
+                                    # we add this device only if we have a name and a last_updated date
+                                    self.callbacks.on_discovered_device(device)
+
+    def on_server_alive_for_client(self, client_name: str, is_alive: bool):
+        # We need to get HA status to change devices availability to False if HA goes offline
+        if is_alive == False:
+            self.__on_not_reachable(client_name)
+
+    def on_server_alive(self, is_alive: bool):
+        # We need to get HA status to change devices availability to False if HA goes offline
+        if is_alive == False:
+            self.__on_not_reachable()
+
+    def on_client_connect(self, client_name: str):
+        if len(self.auto_discovery) > 0:
+            # auto discovery is enabled
+            for item in self.auto_discovery:
+                base_topic: str = item[EDevTopic.device_base_topic.value]
+                if not base_topic.endswith('/'):
+                    base_topic = base_topic + '/#'
+                else:
+                    base_topic = base_topic + '#'
+                self.logger.debug(
+                    "["+client_name+"]: Subscribing for device auto-discovery on topic '"+base_topic+"'")
+                self.callbacks.send_message_to_client(self.protocol_type, client_name, {
+                                                      'type': 'subscribe', 'topic': base_topic})
+        self.__subscribe_to_devices()
+
+    def on_client_disconnect(self, client_name: str):
+        # We need to get HA status to change devices availability to False if HA goes offline
+        self.__on_not_reachable(client_name)
+
+    # END OF DeviceInterfaceBase implementation
+
+
+    # Private methods
+
+    def __str_2_device_reachable_state(data: str) -> bool:
+        if data == 'unavailable' or data == '':
+            return False
+        return True
+    
     def __check_auto_discovery(self, auto_discovery: list[dict]) -> CfgError:
         mandatories:list = [t.value for t in EDevTopic] + [t.value for t in EAutoDiscoveryTopic]
         for item in auto_discovery:
@@ -85,29 +200,6 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
         for item in map.keys():
             if item.endswith('_subtopic'):
                 map[item] = map[item].lstrip('/')
-
-    def set_device_parameter(self, device: Device, param_name:str, param_value):
-        if param_name == 'setpoint':
-            topic = self.__get_mqtt_topic(
-                device.protocol_params, EDevTopic.set_setpoint_subtopic.value)
-            if topic:
-                self.logger.info("["+device.protocol_client_name+"]: Setting "+param_name +
-                                 " for device['"+device.name+"'] with value '"+str(param_value)+"'")
-                self.callbacks.send_message_to_device(
-                    device, {'type': 'publish', 'topic': topic, 'payload': str(param_value)})
-            else:
-                self.logger.error("Missing topic '"+EDevTopic.set_setpoint_subtopic.value +
-                                  "' in device '"+device.name+"' configuration")
-
-    def on_devices(self, devices: dict[str, Device]):
-        # We check the content of devices
-        self.__check_devices(devices)
-        self.__subscribe_to_devices(devices)
-
-    def on_discovered_devices(self, devices: dict[str, Device]):
-        # We check the content of devices
-        self.__check_devices(devices)
-        self.available_devices = devices
 
     def __subscribe_to_devices(self, new_devices: dict[str, Device] = None):
         current_subscriptions: dict[str, Device] = {}
@@ -151,30 +243,30 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
                               device.name+"'] "+name+" with topic '"+topic+"'")
                 self.callbacks.send_message_to_device(device, {'type': operation, 'topic': topic})
 
-    def __on_device_message(self, dev:Device, message, notify2callback:bool) -> bool:
+    def __on_device_message(self, dev:Device, clientname:str, message, notify2callback:bool) -> bool:
         ### Process a message received from MQTT broker for given device
         ### message is ignored if it is not for this device 
         
-        topic_name = self.__get_topic_name(dev.protocol_params, message.topic)
+        topic_name = self.__get_topic_name(dev, clientname, message.topic)
         if topic_name == None:
             # This message is not for this device
             return False
         
-        if topic_name==EDevTopic.on_current_temp_subtopic.value:
-            floatData = common.toFloat(
-                message.payload, self.logger, "on_client_message(): Received invalid data on '"+topic_name+"' : ", empty_allowed=True)
-            if floatData:
-                if notify2callback:
-                    self.callbacks.on_device_current_temperature(dev, floatData)
-                dev.current_temperature = floatData
-        
-        elif topic_name==EDevTopic.on_setpoint_subtopic.value:
+        if topic_name==EDevTopic.on_setpoint_subtopic.value:
             floatData = common.toFloat(
                 message.payload, self.logger, "on_client_message(): Received invalid data on '"+topic_name+"' : ", empty_allowed=True)
             if floatData:
                 if notify2callback:
                     self.callbacks.on_device_setpoint(dev, floatData)
                 dev.setpoint = floatData
+        
+        elif topic_name==EDevTopic.on_current_temp_subtopic.value:
+            floatData = common.toFloat(
+                message.payload, self.logger, "on_client_message(): Received invalid data on '"+topic_name+"' : ", empty_allowed=True)
+            if floatData:
+                if notify2callback:
+                    self.callbacks.on_device_current_temperature(dev, floatData)
+                dev.current_temperature = floatData
 
         elif topic_name==EDevTopic.on_state_subtopic.value:
             state = MQTTDeviceInterface.__str_2_device_reachable_state(message.payload)
@@ -209,92 +301,6 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
         else:
             return False
         return True
-    
-    def on_client_message(self, client_name: str, message):
-        dev:Device
-        for dev in self.devices.values():
-            self.__on_device_message(dev, message, True)
-        for dev in self.available_devices.values():
-            self.__on_device_message(dev, message, False)
-
-        if len(self.auto_discovery) > 0:
-            # auto discovery is enabled
-            for item in self.auto_discovery:
-                base_topic = item[EDevTopic.device_base_topic.value] + '/'
-                if message.topic.startswith(base_topic):
-                    match: re.Match = self.device_topic_re.match(message.topic[len(base_topic):])
-                    if match:
-                        entity = match.group(1)
-                        if entity != '':
-                            command = match.group(2)
-                            device: Device = None
-                            if not entity in self.auto_discovered:
-                                device = Device('', entity, self.protocol_type, client_name, {
-                                    EDevTopic.device_base_topic.value: base_topic + entity,
-                                    EDevTopic.on_current_temp_subtopic.value: item[EDevTopic.on_current_temp_subtopic.value],
-                                    EDevTopic.on_setpoint_subtopic.value: item[EDevTopic.on_setpoint_subtopic.value],
-                                    EDevTopic.on_state_subtopic.value: item[EDevTopic.on_state_subtopic.value],
-                                    EDevTopic.on_min_temp_subtopic.value: item[EDevTopic.on_min_temp_subtopic.value],
-                                    EDevTopic.on_max_temp_subtopic.value: item[EDevTopic.on_max_temp_subtopic.value],
-                                    EDevTopic.set_setpoint_subtopic.value: item[EDevTopic.set_setpoint_subtopic.value],
-                                    EDevTopic.on_last_updated_subtopic.value: item[EDevTopic.on_last_updated_subtopic.value]
-                                })
-                                self.auto_discovered[entity] = device
-                            else:
-                                device = self.auto_discovered[entity]
-                            self.__on_device_message(device, message, False)
-
-                            new_lastupdated:str = None
-                            if command == item[EDevTopic.on_last_updated_subtopic.value]:
-                                new_lastupdated = str(message.payload).strip('"\'')
-                            new_name:str = None
-                            if command == item[EAutoDiscoveryTopic.friendly_name_subtopic.value]:
-                                new_name = str(message.payload).strip('"\'')
-                                if device.name == '' and new_name != '':
-                                    device.name = new_name
-
-                            if new_lastupdated!=None or new_name!=None:
-                                if entity in self.available_devices:
-                                    if new_lastupdated == '' or new_name == '':
-                                        self.callbacks.on_removed_device(device)
-                                else:
-                                    if new_lastupdated!='' and new_name!='':
-                                        # we add this device only if we have a name and a last_updated date
-                                        self.callbacks.on_discovered_device(device)
- 
-    def on_server_alive_for_client(self, client_name: str, is_alive: bool):
-        # We need to get HA status to change devices availability to False if HA goes offline
-        if is_alive == False:
-            self.__on_not_reachable(client_name)
-
-    def on_server_alive(self, is_alive: bool):
-        # We need to get HA status to change devices availability to False if HA goes offline
-        if is_alive == False:
-            self.__on_not_reachable()
-
-    def __str_2_device_reachable_state(data: str) -> bool:
-        if data == 'unavailable' or data == '':
-            return False
-        return True
-
-    def on_client_connect(self, client_name: str):
-        if len(self.auto_discovery) > 0:
-            # auto discovery is enabled
-            for item in self.auto_discovery:
-                base_topic: str = item[EDevTopic.device_base_topic.value]
-                if not base_topic.endswith('/'):
-                    base_topic = base_topic + '/#'
-                else:
-                    base_topic = base_topic + '#'
-                self.logger.debug(
-                    "["+client_name+"]: Subscribing for device auto-discovery on topic '"+base_topic+"'")
-                self.callbacks.send_message_to_client(self.protocol_type, client_name, {
-                                                      'type': 'subscribe', 'topic': base_topic})
-        self.__subscribe_to_devices()
-
-    def on_client_disconnect(self, client_name: str):
-        # We need to get HA status to change devices availability to False if HA goes offline
-        self.__on_not_reachable(client_name)
 
     def __on_not_reachable(self, client_name: str = None):
         for dev in self.devices.values():
@@ -303,20 +309,18 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
                 self.callbacks.on_device_reachable(dev, False)
                 dev.reachable = False
 
-    # END OF DeviceInterfaceBase implementation
-
-    # Private methods
     def __get_mqtt_topic(self, mqtt_device_params, topic) -> str:
         if topic in mqtt_device_params:
             return mqtt_device_params[EDevTopic.device_base_topic.value]+'/'+mqtt_device_params[topic]
         return None
 
-    def __get_topic_name(self, mqtt_device_params:dict, mqtt_topic:str) -> str:
+    def __get_topic_name(self, dev:Device, clientName:str, mqtt_topic:str) -> str:
         ### return the name of the topic (the key in mqtt_device_params) corresponding to the mqtt_topic
-        base_topic = mqtt_device_params[EDevTopic.device_base_topic.value]
-        if mqtt_topic.startswith(base_topic+'/'):
-            sub_topic = mqtt_topic[len(base_topic)+1:]
-            for name in mqtt_device_params:
-                if mqtt_device_params[name] == sub_topic:
-                    return name
+        if dev.protocol_client_name == clientName:
+            base_topic = dev.protocol_params[EDevTopic.device_base_topic.value]
+            if mqtt_topic.startswith(base_topic+'/'):
+                sub_topic = mqtt_topic[len(base_topic)+1:]
+                for name in dev.protocol_params:
+                    if dev.protocol_params[name] == sub_topic:
+                        return name
         return None

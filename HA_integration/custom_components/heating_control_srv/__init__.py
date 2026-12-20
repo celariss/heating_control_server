@@ -119,7 +119,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
         # Check that MQTT component is available
         if not await mqtt.async_wait_for_mqtt_client(hass):
             _LOGGER.error("The MQTT broker is not available")
-            return False
+            return
 
         # Subscription (subscribe) to the MQTT topic used by control server to change setpoint
         await mqtt.async_subscribe(

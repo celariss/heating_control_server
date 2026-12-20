@@ -19,17 +19,23 @@ class DeviceInterfaceBase:
         :raises CfgError: in case of error in auto_discovery or device.protocol_params format
         """
         pass
-    
-    def on_client_connect(self, client_name: str):
+
+    def stop(self):
         pass
     
-    def on_client_disconnect(self, client_name: str):
+    def on_client_connect(self, protocol_client_name: str):
+        pass
+    
+    def on_client_disconnect(self, protocol_client_name: str):
         pass
 
-    def on_client_message(self, client_name: str, message):
+    def on_client_message(self, protocol_client_name: str, message):
         pass
 
-    def on_server_alive(self, client_name: str, is_alive:bool):
+    def on_server_alive_for_client(self, protocol_client_name: str, is_alive:bool):
+        pass
+
+    def on_server_alive(self, is_alive:bool):
         pass
 
     def on_devices(self, devices:dict[str,device.Device]):

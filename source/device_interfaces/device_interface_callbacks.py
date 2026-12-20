@@ -33,6 +33,9 @@ class DeviceInterfaceCallbacks:
 
     def get_protocol_type_from_name(self, client_name: str) -> str:
         pass
+
+    def get_protocol_names_from_type(self, protocol_type: str) -> list[str]:
+        pass
     
     # protocol_msg_params content depends on the protocol handler implementation
     def send_message_to_device(self, device:Device, protocol_msg_params:dict):

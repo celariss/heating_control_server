@@ -1,6 +1,6 @@
 __author__      = "Jérôme Cuq"
 
-VERSION = '1.4.0'
+VERSION = '1.4.2'
 
 ## Standalone boilerplate before relative imports 
 # For relative imports to work in Python 3.6
@@ -108,6 +108,7 @@ class Controller(
         if self.configuration:
             self.logger.info('Stopping everything...')
             self.device_interfaces.on_server_alive(False)
+            self.device_interfaces.stop()
             self.lost_devices_detector_thread.stop()
             self.remote_control.stop()
             if self.repeater:
@@ -380,6 +381,9 @@ class Controller(
     def send_message_to_client(self, protocol_type:str, client_name:str, protocol_msg_params:dict):
         self.logger.debug("Sending msg to '"+client_name+"': "+str(protocol_msg_params))
         self.protocols.send_message(protocol_type, client_name, protocol_msg_params)
+
+    def get_protocol_names_from_type(self, protocol_type: str) -> list[str]:
+        return self.protocols.get_protocol_names_from_type(protocol_type)
     ################################################################################
     # END OF DeviceInterfaceCallbacks implementation
     ################################################################################
@@ -391,7 +395,7 @@ class Controller(
         return self.protocols.get_protocol_type_from_name(client_name)
 
     def get_client_by_name(self,client_name)-> object:
-        return self.protocols.get_client_by_name(client_name)
+        return self.protocols.get_protocol_client_by_name(client_name)
 
     def get_scheduler_config(self) -> dict:
         return self.configuration.get_scheduler()

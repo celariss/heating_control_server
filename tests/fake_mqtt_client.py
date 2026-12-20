@@ -1,4 +1,3 @@
-import datetime
 import json
 import paho.mqtt.client as mqtt
 from paho.mqtt.reasoncodes import ReasonCode
@@ -13,13 +12,23 @@ class FakeMQTTClient:
     in order to send and receive fake mqtt command to/from the server
     """
 
+    instance:FakeMQTTClient = None
+    instances:dict[str, FakeMQTTClient] = {}
+    connect_allowed:bool = True
+
+
     # static methods
+    def reset_statics():
+        FakeMQTTClient.instance = None
+        FakeMQTTClient.instances = {}
+    
     def replace_methods(target_class:type):
         FakeMQTTClient.change_methods(save_class, target_class)
         FakeMQTTClient.change_methods(target_class, FakeMQTTClient)
 
     def restore_methods(target_class:type):
         FakeMQTTClient.change_methods(target_class, save_class)
+        FakeMQTTClient.reset_statics()
 
     def change_methods(target_class:type, source_class:type):
         target_class.__init__ = source_class.__init__
@@ -32,12 +41,20 @@ class FakeMQTTClient:
         target_class.unsubscribe = source_class.unsubscribe
         target_class.publish = source_class.publish
 
-    def send_fake_message(cmdname:str, params:dict, topic:str):
-        msg = '{ "command": "'+cmdname+'", "params": '+json.dumps(params, default=str)+' }'
-        FakeMQTTClient.send_fake_message_raw(msg, topic)
+    def get_instance_by_idx(idx:int)->FakeMQTTClient:
+        instances = list(FakeMQTTClient.instances.values())
+        if len(instances)>idx:
+            return instances[idx]
+        return None
 
-    def send_fake_message_raw(msg:str, topic:str, encode:bool=True):
-        if FakeMQTTClient.instance.on_message:
+    def send_remote_client_fake_message(cmdname:str, params:dict, topic:str, instance=None):
+        msg = '{ "command": "'+cmdname+'", "params": '+json.dumps(params, default=str)+' }'
+        FakeMQTTClient.send_fake_message_raw(msg, topic, instance=instance)
+
+    def send_fake_message_raw(msg:str, topic:str, encode:bool=True, instance=None):
+        if not instance:
+            instance = FakeMQTTClient.instance
+        if instance.on_message:
             message:mqtt.MQTTMessage = mqtt.MQTTMessage()
             if encode:
                 message.payload = msg.encode("utf-8")
@@ -45,10 +62,9 @@ class FakeMQTTClient:
             else:
                 message.payload = msg
                 message.topic = topic
-            FakeMQTTClient.instance.on_message(FakeMQTTClient.instance, FakeMQTTClient.instance.userdata, message)
+            instance.on_message(instance, instance.userdata, message)
 
-    instance = None
-
+    # instance members
     def __init__(self, clientid, broker, port, user, pwd, transport = "websockets", userdata = None, clean_session=True, ssl = True):
         self.clientid = clientid
         self.user = user
@@ -65,7 +81,9 @@ class FakeMQTTClient:
         self.published_messages = {}
         self.published_messages_json = {}
         self.deleted = False
-        FakeMQTTClient.instance = self
+        FakeMQTTClient.instances[clientid] = self
+        if not FakeMQTTClient.instance:
+            FakeMQTTClient.instance = self
 
     def delete(self):
         self.disconnect()
@@ -79,14 +97,16 @@ class FakeMQTTClient:
         self.on_publish = on_publish
 
     def connect(self):
-        self.bconnected = True
+        self.bconnected = FakeMQTTClient.connect_allowed
         reasoncode:ReasonCode = ReasonCode(PacketTypes.CONNACK)
-        self.on_connect(self, self.userdata, None, reasoncode, None)
+        if self.bconnected:
+            self.on_connect(self, self.userdata, None, reasoncode, None)
 
     def disconnect(self):
-        self.bconnected = False
-        reasoncode:ReasonCode = ReasonCode(PacketTypes.DISCONNECT)
-        self.on_disconnect(self, self.userdata, None, reasoncode, None)
+        if self.bconnected:
+            self.bconnected = False
+            reasoncode:ReasonCode = ReasonCode(PacketTypes.DISCONNECT)
+            self.on_disconnect(self, self.userdata, None, reasoncode, None)
 
     def is_connected(self):
         return self.bconnected

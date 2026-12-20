@@ -9,6 +9,7 @@ __author__      = "Jérôme Cuq"
 """
 
 import logging
+import random
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.properties import Properties
@@ -43,7 +44,7 @@ class MQTTClient:
             self.version = '3'
         if self.protocol:
             self.paho_client = mqtt.Client(
-                client_id=self.clientid,
+                client_id=f"{self.clientid}#{random.Random().randrange(10000,99999)}",
                 transport=self.transport,
                 protocol=self.protocol,
                 clean_session=clean_session,

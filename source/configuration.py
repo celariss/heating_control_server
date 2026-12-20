@@ -476,7 +476,7 @@ class Configuration:
             if cfgErr: return cfgErr
             entity = content['entity']
             if entity in entities:
-                return CfgError(ECfgError.DUPLICATE_UNIQUE_KEY, '/devices', None, {'entity':entity}, self.logger)
+                return CfgError(ECfgError.DUPLICATE_UNIQUE_KEY, '/devices', None, {'key':entity}, self.logger)
             entities.append(entity)
         cfgErr = self.__verify_remote_control_config()
         if cfgErr: return cfgErr

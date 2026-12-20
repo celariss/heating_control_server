@@ -4,26 +4,31 @@ import json
 from tests.fake_mqtt_client import FakeMQTTClient
 from tests.helpers import *
 
-cmd_topic = "heatingcontrol/command"
-response_topic = "heatingcontrol/on_cmd_response"
-is_alive_topic = "heatingcontrol/serverdata/is_alive"
-on_scheduler_topic = "heatingcontrol/serverdata/on_scheduler"
-on_devices_topic = "heatingcontrol/serverdata/on_devices"
-on_entities_topic = "heatingcontrol/serverdata/on_entities"
+remote_cmd_topic = "heatingcontrol/command"
+remote_response_topic = "heatingcontrol/on_cmd_response"
+remote_is_alive_topic = "heatingcontrol/serverdata/is_alive"
+remote_on_scheduler_topic = "heatingcontrol/serverdata/on_scheduler"
+remote_on_devices_topic = "heatingcontrol/serverdata/on_devices"
+remote_on_entities_topic = "heatingcontrol/serverdata/on_entities"
+remote_devices_state_topic = "heatingcontrol/serverdata/devices"
+
+HA_topic = "homeassistant/climate"
+HA_setpoint_subtopic = "temperature"
 
 
 class TSHelpers:
     def publish_new_entity(entity:str, name:str):
-        FakeMQTTClient.send_fake_message_raw('heat', 'homeassistant/climate/'+entity+'/state')
-        FakeMQTTClient.send_fake_message_raw('5.0', 'homeassistant/climate/'+entity+'/min_temp')
-        FakeMQTTClient.send_fake_message_raw('35.0', 'homeassistant/climate/'+entity+'/max_temp')
-        FakeMQTTClient.send_fake_message_raw('19.0', 'homeassistant/climate/'+entity+'/temperature')
-        FakeMQTTClient.send_fake_message_raw('20.3', 'homeassistant/climate/'+entity+'/current_temperature')
-        FakeMQTTClient.send_fake_message_raw(name, 'homeassistant/climate/'+entity+'/friendly_name')
-        FakeMQTTClient.send_fake_message_raw(datetime.datetime.now(datetime.timezone.utc).isoformat(), 'homeassistant/climate/'+entity+'/last_updated')
-        FakeMQTTClient.send_fake_message_raw('true', 'homeassistant/climate/'+entity+'/restored')
+        base_entity = entity.split('.')[1] if '.' in entity else entity
+        FakeMQTTClient.send_fake_message_raw('heat', 'homeassistant/climate/'+base_entity+'/state')
+        FakeMQTTClient.send_fake_message_raw('5.0', 'homeassistant/climate/'+base_entity+'/min_temp')
+        FakeMQTTClient.send_fake_message_raw('35.0', 'homeassistant/climate/'+base_entity+'/max_temp')
+        FakeMQTTClient.send_fake_message_raw('19.0', 'homeassistant/climate/'+base_entity+'/temperature')
+        FakeMQTTClient.send_fake_message_raw('20.3', 'homeassistant/climate/'+base_entity+'/current_temperature')
+        FakeMQTTClient.send_fake_message_raw(name, 'homeassistant/climate/'+base_entity+'/friendly_name')
+        FakeMQTTClient.send_fake_message_raw(datetime.datetime.now(datetime.timezone.utc).isoformat(), 'homeassistant/climate/'+base_entity+'/last_updated')
+        FakeMQTTClient.send_fake_message_raw('true', 'homeassistant/climate/'+base_entity+'/restored')
 
-        entities = {item['srventity']:item['name'] for item in json.loads(FakeMQTTClient.instance.published_messages[on_entities_topic])}
+        entities = {item['srventity']:item['name'] for item in json.loads(FakeMQTTClient.instance.published_messages[remote_on_entities_topic])}
         assert entity in entities
 
     def create_device(devname:str, entity:str, publish_entity:bool, add_device:bool, caplog):
@@ -33,18 +38,18 @@ class TSHelpers:
             TSHelpers.publish_new_entity(entity, devname)
 
         if add_device:
-            devices = json.loads(FakeMQTTClient.instance.published_messages[on_devices_topic])
+            devices = json.loads(FakeMQTTClient.instance.published_messages[remote_on_devices_topic])
             nb_devices = len(devices)
             # Now we add a new device on this entity
             cmdname = "add_device"
             params = {"name": devname, "srventity": entity}
-            FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-            assert response_topic in FakeMQTTClient.instance.published_messages
-            assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
+            FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+            assert remote_response_topic in FakeMQTTClient.instance.published_messages
+            assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
             check_no_error(caplog, True)
 
             # We check that the new device has been pushed to the remote clients by the server
-            devices = json.loads(FakeMQTTClient.instance.published_messages[on_devices_topic])
+            devices = json.loads(FakeMQTTClient.instance.published_messages[remote_on_devices_topic])
             assert isinstance(devices, list)
             assert len(devices) == 1+nb_devices
             device = TSHelpers.find_device(devname)
@@ -61,10 +66,10 @@ class TSHelpers:
             assert TSHelpers.find_schedule(schedule_name)
         cmdname = "set_active_schedule"
         params = {"schedule_name": schedule_name}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
         if schedule_name=='':
             assert TSHelpers.get_active_schedule_name() == None
@@ -72,7 +77,7 @@ class TSHelpers:
             assert TSHelpers.get_active_schedule_name() == schedule_name
 
     def find_device(dev_name:str)->dict:
-        devices = json.loads(FakeMQTTClient.instance.published_messages[on_devices_topic])
+        devices = json.loads(FakeMQTTClient.instance.published_messages[remote_on_devices_topic])
         found = None
         if isinstance(devices, list):
             for device in devices:
@@ -104,7 +109,7 @@ class TSHelpers:
         return count
     
     def find_tset(tset_name:str, schedule_name:str)->dict|None:
-        scheduler = FakeMQTTClient.instance.published_messages_json[on_scheduler_topic]
+        scheduler = FakeMQTTClient.instance.published_messages_json[remote_on_scheduler_topic]
         temp_sets = None
         if schedule_name=='':
             if 'temperature_sets' in scheduler:
@@ -169,7 +174,7 @@ class TSHelpers:
         return count
 
     def get_schedules()->list:
-        scheduler = FakeMQTTClient.instance.published_messages_json[on_scheduler_topic]
+        scheduler = FakeMQTTClient.instance.published_messages_json[remote_on_scheduler_topic]
         if 'schedules' in scheduler:
             schedules = scheduler['schedules']
             if isinstance(schedules, list):
@@ -178,7 +183,7 @@ class TSHelpers:
     
     def get_temp_sets(schedule_name:str='')->list:
         if schedule_name=='':
-            data = FakeMQTTClient.instance.published_messages_json[on_scheduler_topic]
+            data = FakeMQTTClient.instance.published_messages_json[remote_on_scheduler_topic]
         else:
             data = TSHelpers.find_schedule(schedule_name)
         if data and 'temperature_sets' in data:
@@ -195,7 +200,7 @@ class TSHelpers:
         return None
     
     def get_active_schedule_name()->str:
-        scheduler = FakeMQTTClient.instance.published_messages_json[on_scheduler_topic]
+        scheduler = FakeMQTTClient.instance.published_messages_json[remote_on_scheduler_topic]
         if 'active_schedule' in scheduler:
             return scheduler['active_schedule']
         return None

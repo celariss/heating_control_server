@@ -1,9 +1,8 @@
-import datetime
 import json
 import logging
 from os import path
 from time import sleep
-import pytest
+from device_interfaces.mqtt_device_interface import MQTTDeviceInterface
 from tests.helpers import *
 
 from controller import Controller
@@ -13,57 +12,97 @@ from tests.test_server_helpers import *
    
 
 class TestServer:
+    @pytest.fixture
+    def test_cleanup(self):
+        yield
+        self.controller.stop()
+        FakeMQTTClient.restore_methods(mqttclient.MQTTClient)
+        # removing config file created by the server
+        remove_file(self.config_file)
     
-    def __start_env(self):
+    def __start_env(self, config_file_prefix:str='global_'):
+        self.config_file = path.join(config_path,config_file_prefix+'configuration.yaml')
         # removing config file to come back to default config file
-        remove_file(path.join(config_path,'global_configuration.yaml'))
+        remove_file(self.config_file)
+        FakeMQTTClient.reset_statics()
         FakeMQTTClient.replace_methods(mqttclient.MQTTClient)
-        self.controller = Controller(config_path, 'global_')
+        self.controller = Controller(config_path, config_file_prefix)
         self.controller.start()
-        assert FakeMQTTClient.instance != None and FakeMQTTClient.instance.deleted == False
-        assert FakeMQTTClient.instance.bconnected==True
-        assert is_alive_topic in FakeMQTTClient.instance.published_messages
-        assert on_scheduler_topic in FakeMQTTClient.instance.published_messages
-        assert on_devices_topic in FakeMQTTClient.instance.published_messages
-        assert on_entities_topic in FakeMQTTClient.instance.published_messages
+
+    def __after_start_check(self, clients_nb=1, remote_client_idx=0):
+        # check on protocols
+        assert self.controller.protocols.are_all_connected()
+        assert 'mqtt' in self.controller.protocols.protocol_handlers
+        assert len(self.controller.protocols.protocol_handlers['mqtt'].clients) == clients_nb
+        assert self.controller.protocols.are_all_connected()
+        assert len(FakeMQTTClient.instances) == clients_nb
+        for instance in FakeMQTTClient.instances.values():
+            assert instance != None and instance.deleted == False
+            assert instance.bconnected==True
+
+        # check on device interfaces
+        assert len(self.controller.device_interfaces.interfaces) == 2 # MQTT and HA
+        assert 'mqtt' in self.controller.device_interfaces.interfaces
+
+        # Have Messages been published to the right interface client ?
+        instances = list(FakeMQTTClient.instances.values())
+        for idx in range(len(instances)):
+            if idx == remote_client_idx:
+                assert remote_is_alive_topic in instances[idx].published_messages
+                assert remote_on_scheduler_topic in instances[idx].published_messages
+                assert remote_on_devices_topic in instances[idx].published_messages
+                assert remote_on_entities_topic in instances[idx].published_messages
+            else:
+                assert remote_is_alive_topic not in instances[idx].published_messages
+                assert remote_on_scheduler_topic not in instances[idx].published_messages
+                assert remote_on_devices_topic not in instances[idx].published_messages
+                assert remote_on_entities_topic not in instances[idx].published_messages
     
     def __stop_env(self):
         self.controller.stop()
-        assert FakeMQTTClient.instance.bconnected==False
-        assert FakeMQTTClient.instance.published_messages[is_alive_topic] == ''
-        assert FakeMQTTClient.instance.deleted == True
-        FakeMQTTClient.restore_methods(mqttclient.MQTTClient)
-        # removing config file created by the server
-        remove_file(path.join(config_path,'global_configuration.yaml'))
+        for instance in FakeMQTTClient.instances.values():
+            assert instance.bconnected==False
+            assert remote_is_alive_topic not in instance.published_messages or instance.published_messages[remote_is_alive_topic] == ''
+            assert instance.deleted == True
     
     # test if the complete server can start and stop without errors
-    def test_server_init(self, caplog):
+    def test_server_init(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
+        FakeMQTTClient.connect_allowed = False
         self.__start_env()
+        assert self.controller.protocols.are_all_connected() == False
         self.__stop_env()
+
+        FakeMQTTClient.connect_allowed = True
+        self.__start_env()
+        self.__after_start_check()
+        self.__stop_env()
+        
         check_no_error(caplog, True)
 
-    def test_server_bad_mqtt_command(self, caplog):
+    def test_server_bad_mqtt_command(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
-        FakeMQTTClient.send_fake_message_raw("malformed message", cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"id": "MISSING_NODES"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_fake_message_raw("malformed message", remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"id": "MISSING_NODES"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
 
         FakeMQTTClient.instance.published_messages.clear()
-        FakeMQTTClient.send_fake_message("badcommand", {}, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "badcommand"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"id": "BAD_VALUE"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message("badcommand", {}, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "badcommand"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"id": "BAD_VALUE"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         
         self.__stop_env()
 
-    def test_server_missing_parameter(self, caplog):
+    def test_server_missing_parameter(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         cmdlist = ["set_setpoint","set_device_name","add_device","set_device_entity",
                    "delete_device","set_active_schedule","delete_schedule","set_schedule_name","set_schedule_properties",
@@ -72,34 +111,35 @@ class TestServer:
         params = {}
         for cmdname in cmdlist:
             FakeMQTTClient.instance.published_messages.clear()
-            FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-            assert response_topic in FakeMQTTClient.instance.published_messages
-            assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-            assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
-            assert '"id": "MISSING_NODES"' in FakeMQTTClient.instance.published_messages[response_topic]
+            FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+            assert remote_response_topic in FakeMQTTClient.instance.published_messages
+            assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+            assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+            assert '"id": "MISSING_NODES"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
 
         # Special case : "set_devices_order" and "set_schedules_order" expect a list
         cmdlist = ["set_devices_order", "set_schedules_order"]
         for cmdname in cmdlist:
             FakeMQTTClient.instance.published_messages.clear()
-            FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-            assert response_topic in FakeMQTTClient.instance.published_messages
-            assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-            assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
-            assert '"id": "BAD_VALUE"' in FakeMQTTClient.instance.published_messages[response_topic]
+            FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+            assert remote_response_topic in FakeMQTTClient.instance.published_messages
+            assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+            assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+            assert '"id": "BAD_VALUE"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
 
         self.__stop_env()
         
-    def test_server_emptyorbad_parameter(self, caplog):
+    def test_server_emptyorbad_parameter(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
-        TSHelpers.create_device('device#1', 'test-dev-entity#1', True, False, caplog)
+        TSHelpers.create_device('device#1', 'mqtt_ha.test-dev-entity#1', True, False, caplog)
 
         cmdlist = [("set_setpoint", {"device_name":"device#1", "setpoint":""}),
                    ("set_devices_order", ""),
                    ("set_device_name", {"old_name":"device#1", "new_name":""}),
-                   ("add_device", {"name": "", "srventity": "test-dev-entity#1"}),
+                   ("add_device", {"name": "", "srventity": "mqtt_ha.test-dev-entity#1"}),
                    ("set_schedule_name", {"old_name": "schedule#1", "new_name": ""}),
                    ("set_schedule_properties", {"name": "schedule#1", "new_name": "", "parent":""}),
                    ("set_schedule", ""),
@@ -116,19 +156,20 @@ class TestServer:
             cmdname = cmd[0]
             params = cmd[1]
             FakeMQTTClient.instance.published_messages.clear()
-            FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-            assert response_topic in FakeMQTTClient.instance.published_messages
-            assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-            assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
-            assert '"id": "BAD_VALUE"' in FakeMQTTClient.instance.published_messages[response_topic]
+            FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+            assert remote_response_topic in FakeMQTTClient.instance.published_messages
+            assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+            assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+            assert '"id": "BAD_VALUE"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
 
         self.__stop_env()
 
-    def test_server_badreference(self, caplog):
+    def test_server_badreference(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
-        TSHelpers.create_device('device#1', 'test-dev-entity#1', True, False, caplog)
+        TSHelpers.create_device('device#1', 'mqtt_ha.test-dev-entity#1', True, False, caplog)
 
         cmdlist = [("set_setpoint", {"device_name":"", "setpoint":10.0}),
                    ("set_devices_order", ["dev"]),
@@ -154,22 +195,23 @@ class TestServer:
             cmdname = cmd[0]
             params = cmd[1]
             FakeMQTTClient.instance.published_messages.clear()
-            FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-            assert response_topic in FakeMQTTClient.instance.published_messages
-            assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-            assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
-            assert '"id": "BAD_REFERENCE"' in FakeMQTTClient.instance.published_messages[response_topic]
+            FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+            assert remote_response_topic in FakeMQTTClient.instance.published_messages
+            assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+            assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+            assert '"id": "BAD_REFERENCE"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
 
         self.__stop_env()
 
-    def test_server_duplicate_key(self, caplog):
+    def test_server_duplicate_key(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
-        TSHelpers.create_device('device#1', 'test-dev-entity#1', True, False, caplog)
+        TSHelpers.create_device('device#1', 'mqtt_ha.test-dev-entity#1', True, False, caplog)
 
         cmdlist = [("set_device_name", {"old_name":"device#1", "new_name":"device#2"}),
-                   ("add_device", {"name":"device#1", "srventity":"test-dev-entity#1"}),
+                   ("add_device", {"name":"device#1", "srventity":"mqtt_ha.test-dev-entity#1"}),
                    ("set_schedule_name", {"old_name":"schedule#1", "new_name":"schedule#2"}),
                    ("set_schedule_properties", {"name":"schedule#1", "new_name":"schedule#2", "parent":""}),
                    ("set_tempset_name", {"old_name":"tset#1", "new_name":"tset#2", "schedule_name":""}),
@@ -181,27 +223,28 @@ class TestServer:
             cmdname = cmd[0]
             params = cmd[1]
             FakeMQTTClient.instance.published_messages.clear()
-            FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-            assert response_topic in FakeMQTTClient.instance.published_messages
-            assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-            assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
-            assert '"id": "DUPLICATE_UNIQUE_KEY"' in FakeMQTTClient.instance.published_messages[response_topic]
+            FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+            assert remote_response_topic in FakeMQTTClient.instance.published_messages
+            assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+            assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+            assert '"id": "DUPLICATE_UNIQUE_KEY"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
 
         self.__stop_env()
 
-    def test_server_set_setpoint(self, caplog):
+    def test_server_set_setpoint(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         # We check that the device exists
         assert TSHelpers.find_device("device#2")
 
         cmdname = "set_setpoint"
         params = {"device_name": "device#2", "setpoint":20.0}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         #We check that a setpoint commnd has been sent to mqtt entity
@@ -211,12 +254,13 @@ class TestServer:
 
         self.__stop_env()
 
-    def test_server_set_devices_order(self, caplog):
+    def test_server_set_devices_order(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         # We check the devices order
-        devices = json.loads(FakeMQTTClient.instance.published_messages[on_devices_topic])
+        devices = json.loads(FakeMQTTClient.instance.published_messages[remote_on_devices_topic])
         assert len(devices)==3
         assert devices[0]['name'] == "device#1"
         assert devices[1]['name'] == "device#2"
@@ -225,24 +269,24 @@ class TestServer:
         # Checking error detection (missing device#1 in list)
         cmdname = "set_devices_order"
         params = ["device#2", "device#3"]
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"id": "MISSING_VALUE"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"value": "device#1"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"id": "MISSING_VALUE"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"value": "device#1"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
 
         caplog.records.clear()
         cmdname = "set_devices_order"
         params = ["device#2", "device#1", "device#3"]
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         # We check the new order
-        devices = json.loads(FakeMQTTClient.instance.published_messages[on_devices_topic])
+        devices = json.loads(FakeMQTTClient.instance.published_messages[remote_on_devices_topic])
         assert len(devices)==3
         assert devices[0]['name'] == "device#2"
         assert devices[1]['name'] == "device#1"
@@ -250,9 +294,10 @@ class TestServer:
 
         self.__stop_env()
 
-    def test_set_device_name(self, caplog):
+    def test_set_device_name(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         # We check the number of references to device#1
         count = TSHelpers.count_dev_references("device#1")
@@ -260,10 +305,10 @@ class TestServer:
 
         cmdname = "set_device_name"
         params = {"old_name": "device#1", "new_name": "my_device"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         # We check that the device has been actually renamed
@@ -276,37 +321,40 @@ class TestServer:
 
         self.__stop_env()
 
-    def test_add_device(self, caplog):
+    def test_add_device(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
-        TSHelpers.create_device("my_device", "my_entity", True, True, caplog)
+        self.__after_start_check()
+        TSHelpers.create_device("my_device", "mqtt_ha.my_entity", True, True, caplog)
         self.__stop_env()
 
-    def test_set_device_entity(self, caplog):
+    def test_set_device_entity(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         # publishing a new device entity
-        TSHelpers.create_device("my_device", "my_entity", True, False, caplog)
+        TSHelpers.create_device("my_device", "mqtt_ha.my_entity", True, False, caplog)
 
         cmdname = "set_device_entity"
-        params = {"name": "device#1", "new_srventity": "my_entity"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        params = {"name": "device#1", "new_srventity": "mqtt_ha.my_entity"}
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         # Checking 
         device = TSHelpers.find_device("device#1")
         assert isinstance(device, dict)
-        assert device['srventity'] == "my_entity"
+        assert device['srventity'] == "mqtt_ha.my_entity"
         
         self.__stop_env()
     
-    def test_server_delete_device(self, caplog):
+    def test_server_delete_device(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         # We check that the devices exist
         assert TSHelpers.find_device("device#1")
@@ -315,21 +363,21 @@ class TestServer:
         # We try to delete a device that is referenced in scheduler
         cmdname = "delete_device"
         params = {"name": "device#1"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"id": "REFERENCED_NODE"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"node": "device#1"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"id": "REFERENCED_NODE"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"node": "device#1"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         caplog.records.clear()
 
         # Now we delete a "free" device
         cmdname = "delete_device"
         params = {"name": "device#2"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         # We check that the device has been actually deleted
@@ -337,25 +385,27 @@ class TestServer:
 
         self.__stop_env()
         
-    def test_set_active_schedule(self, caplog):
+    def test_set_active_schedule(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
         
         TSHelpers.change_active_schedule("schedule#2", caplog)
 
         cmdname = "delete_schedule"
         params = {"schedule_name": "schedule#2"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
 
         TSHelpers.change_active_schedule("", caplog)
 
         self.__stop_env()
 
-    def test_delete_schedule(self, caplog):
+    def test_delete_schedule(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
         
         # We change the active schedule
         TSHelpers.change_active_schedule("schedule#2", caplog)
@@ -363,20 +413,20 @@ class TestServer:
         # Trying to delete the schedule#1
         cmdname = "delete_schedule"
         params = {"schedule_name": "schedule#1"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"id": "REFERENCED_NODE"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"id": "REFERENCED_NODE"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         caplog.records.clear()
 
         # Now we delete the schedule#2
         cmdname = "delete_schedule"
         params = {"schedule_name": "schedule#2"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         # We check that schedule#2 has been deleted
@@ -386,9 +436,10 @@ class TestServer:
 
         self.__stop_env()
 
-    def test_set_schedule_name(self, caplog):
+    def test_set_schedule_name(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         # We change the active schedule
         TSHelpers.change_active_schedule("schedule#1", caplog)
@@ -396,10 +447,10 @@ class TestServer:
         # Now we rename the schedule#1
         cmdname = "set_schedule_name"
         params = {"old_name": "schedule#1", "new_name": "my_schedule"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         # We check that :
@@ -414,17 +465,18 @@ class TestServer:
 
         self.__stop_env()
 
-    def test_set_schedule_properties(self, caplog):
+    def test_set_schedule_properties(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         cmdname = "set_schedule_properties"
         params = {"name": "schedule#1", "new_name": "schedule#1", "parent":"schedule#2"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"id": "CIRCULAR_REF"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"id": "CIRCULAR_REF"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         caplog.records.clear()
 
         # We change the active schedule
@@ -433,10 +485,10 @@ class TestServer:
         # Then we rename the schedule#1
         cmdname = "set_schedule_properties"
         params = {"name": "schedule#1", "new_name": "my_schedule", "parent":""}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         # We check that :
@@ -452,10 +504,10 @@ class TestServer:
         # Now we change the parent of schedule#3
         cmdname = "set_schedule_properties"
         params = {"name": "schedule#3", "new_name": "schedule#3", "parent":"schedule#2"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         schedule3 = TSHelpers.find_schedule("schedule#3")
@@ -463,9 +515,10 @@ class TestServer:
 
         self.__stop_env()
 
-    def test_set_schedule(self, caplog):
+    def test_set_schedule(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         schedule3 = TSHelpers.find_schedule("schedule#3")
         assert schedule3
@@ -473,10 +526,10 @@ class TestServer:
 
         cmdname = "set_schedule"
         params = schedule3
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         schedule3 = TSHelpers.find_schedule("schedule#3")
@@ -486,10 +539,10 @@ class TestServer:
         schedule3['alias'] = 'schedule#4'
         cmdname = "set_schedule"
         params = schedule3
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         schedule4 = TSHelpers.find_schedule("schedule#4")
@@ -498,46 +551,48 @@ class TestServer:
 
         self.__stop_env()
 
-    def test_set_schedule_settings(self, caplog):
+    def test_set_schedule_settings(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         cmdname = "set_scheduler_settings"
         params = {"manual_mode_reset_event": 2}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         cmdname = "set_scheduler_settings"
         params = {"manual_mode_reset_event": "timeslot_change"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         cmdname = "set_scheduler_settings"
         params = {"manual_mode_reset_event": "setpoint_change"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         self.__stop_env()
 
-    def test_set_schedules_order(self, caplog):
+    def test_set_schedules_order(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         cmdname = "set_schedules_order"
         params = ["schedule#1", "schedule#3", "schedule#2", "schedule#4"]
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         schedules = TSHelpers.get_schedules()
@@ -548,17 +603,18 @@ class TestServer:
 
         cmdname = "set_schedules_order"
         params = ["schedule#1", "schedule#3"]
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"id": "MISSING_VALUE"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"id": "MISSING_VALUE"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
 
         self.__stop_env()
 
-    def test_set_tempset_name_global(self, caplog):
+    def test_set_tempset_name_global(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         # We check the number of references to tset#1
         count = TSHelpers.count_global_tempset_references("tset#1")
@@ -566,10 +622,10 @@ class TestServer:
 
         cmdname = "set_tempset_name"
         params = {"old_name": "tset#1", "new_name":"my_tset", "schedule_name":""}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         assert TSHelpers.count_global_tempset_references("tset#1") == 0
@@ -583,9 +639,10 @@ class TestServer:
 
         self.__stop_env()
 
-    def test_set_tempset_name_local(self, caplog):
+    def test_set_tempset_name_local(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         # We check the number of references to global tset#1
         count = TSHelpers.count_global_tempset_references("tset#1")
@@ -594,10 +651,10 @@ class TestServer:
 
         cmdname = "set_tempset_name"
         params = {"old_name": "tset#1", "new_name":"my_tset", "schedule_name":"schedule#4"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         assert TSHelpers.count_global_tempset_references("tset#1") == count
@@ -612,49 +669,124 @@ class TestServer:
         
         self.__stop_env()
 
-    def test_set_tempsets(self, caplog):
+    def test_set_tempsets(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
         self.__start_env()
+        self.__after_start_check()
 
         cmdname = "set_tempsets"
         params = {"temperature_sets": [{'alias': 'tset#2', 'devices': [{'device_name': 'device#1', 'setpoint': 16.0}]},
                                        {'alias': 'tset#1', 'devices': [{'device_name': 'device#1', 'setpoint': 13.0}]}],
                 "schedule_name":""}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         cmdname = "set_tempsets"
         params = {"temperature_sets": [{'alias': 'sch4_tset#2', 'devices': [{'device_name': 'device#1', 'setpoint': 16.0}]},
                                        {'alias': 'sch4_tset#3', 'devices': [{'device_name': 'device#1', 'setpoint': 13.0}]}],
                 "schedule_name":"schedule#4"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         cmdname = "set_tempsets"
         params = {"temperature_sets": [{'alias': 'tset#2', 'devices': [{'device_name': 'device#1', 'setpoint': 16.0}]},
                                        {'alias': 'tset#3', 'devices': [{'device_name': 'device#1', 'setpoint': 13.0}]}],
                 "schedule_name":""}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"id": "BAD_REFERENCE"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"reference": "tset#1"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"id": "BAD_REFERENCE"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"reference": "tset#1"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
 
         cmdname = "set_tempsets"
         params = {"temperature_sets": [{'alias': 'tset#2', 'devices': [{'device_name': 'device#1', 'setpoint': 16.0}]}],
                 "schedule_name":"schedule#4"}
-        FakeMQTTClient.send_fake_message(cmdname, params, cmd_topic)
-        assert response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"id": "BAD_REFERENCE"' in FakeMQTTClient.instance.published_messages[response_topic]
-        assert '"reference": "sch4_tset#2"' in FakeMQTTClient.instance.published_messages[response_topic]
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"id": "BAD_REFERENCE"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"reference": "sch4_tset#2"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
 
         self.__stop_env()
+
+    def test_multi_clients(self, test_cleanup, caplog):
+            ### The goal here is to test the case when some devices are linked to a specific protocol instance (client)
+            # and other devices are linked to another instance
+            # This tests case will check that all messages are correctly routed in the 2 directions
+            ###
+            caplog.set_level(logging.INFO)
+            self.__start_env('multi1_')
+            remote_client_idx = 2
+            # 3 clients declared in config : "mqtt_1", "mqtt_2" and "remote"
+            self.__after_start_check(clients_nb=3, remote_client_idx=remote_client_idx)
+
+            interface:MQTTDeviceInterface = self.controller.device_interfaces.interfaces['mqtt']
+            # 3 devices : Dev1 and Dev3 are connected to "mqtt_1" client, Dev3 and Dev4 are connected to "mqtt_2"
+            assert len(interface.devices) == 4
+
+            # We get the 3 clients
+            client1:FakeMQTTClient = FakeMQTTClient.get_instance_by_idx(0)
+            client2:FakeMQTTClient = FakeMQTTClient.get_instance_by_idx(1)
+            client_remote:FakeMQTTClient = FakeMQTTClient.get_instance_by_idx(remote_client_idx)
+            client_remote.published_messages.clear()
+
+            # Checking that a message sent by remote client to "Dev1" is routed toward "client1" server
+            cmdname = "set_setpoint"
+            params = {"device_name":"Dev1", "setpoint":"12.5"}
+            FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, instance=client_remote)
+            assert remote_response_topic in client_remote.published_messages
+            assert '"status": "success"' in client_remote.published_messages[remote_response_topic]
+            assert '"cmd": "'+cmdname+'"' in client_remote.published_messages[remote_response_topic]
+            assert len(client1.published_messages) == 1
+            assert len(client2.published_messages) == 0
+            assert f"{HA_topic}/edev1/new_setpoint" in  client1.published_messages
+            assert client1.published_messages[f"{HA_topic}/edev1/new_setpoint"] == '12.5'
+
+            # Checking that a message sent by remote client to "Dev2" is routed toward "client2" server
+            client1.published_messages.clear()
+            client2.published_messages.clear()
+            client_remote.published_messages.clear()
+            cmdname = "set_setpoint"
+            params = {"device_name":"Dev2", "setpoint":"13.5"}
+            FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, instance=client_remote)
+            assert remote_response_topic in client_remote.published_messages
+            assert '"status": "success"' in client_remote.published_messages[remote_response_topic]
+            assert '"cmd": "'+cmdname+'"' in client_remote.published_messages[remote_response_topic]
+            assert len(client1.published_messages) == 0
+            assert len(client2.published_messages) == 1
+            assert f"{HA_topic}/edev2/new_setpoint" in  client2.published_messages
+            assert client2.published_messages[f"{HA_topic}/edev2/new_setpoint"] == '13.5'
+
+            # Checking that a message sent by "client1" and "client2" servers for all devices are routed toward "remote" client
+            client1.published_messages.clear()
+            client2.published_messages.clear()
+            client_remote.published_messages.clear()
+            # sending Dev3 message from client1 (Dev3 is purposely linked to the same mqtt path as Dev2, but not on the same server client)
+            msg = "14.5"
+            topic = f"{HA_topic}/edev2/{HA_setpoint_subtopic}"
+            FakeMQTTClient.send_fake_message_raw(msg, topic, instance=client1)
+            # sending Dev4 message from client1 (should be ignored since Dev4 is not linked to client1 server)
+            topic = f"{HA_topic}/edev4/{HA_setpoint_subtopic}"
+            FakeMQTTClient.send_fake_message_raw(msg, topic, instance=client1)
+            assert len(client1.published_messages) == 0
+            assert len(client2.published_messages) == 0
+            assert len(client_remote.published_messages) == 1
+            assert f"{remote_devices_state_topic}/Dev3" in client_remote.published_messages
+            assert '"setpoint": 14.5' in client_remote.published_messages[f"{remote_devices_state_topic}/Dev3"]
+
+            # checking that a message sent by "remote" client is routed to the right broker
+            client1.published_messages.clear()
+            client2.published_messages.clear()
+            client_remote.published_messages.clear()
+
+            check_no_error(caplog, True)
+
+            self.__stop_env()

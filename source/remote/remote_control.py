@@ -35,7 +35,7 @@ class RemoteControl:
             client_name = config_remote['protocol']['name']
             protocol_type = callbacks.get_protocol_type_from_name(client_name)
             # Only MQTT protocol is known so far
-            if protocol_type == MQTTProtocolHandler.get_config_type():
+            if protocol_type == MQTTProtocolHandler.get_protocol_type():
                 remote = MQTTRemoteClient(remote_name, config_remote, callbacks.get_client_by_name(client_name),
                                           devices, discovered_devices, server_version, callbacks)
             else:

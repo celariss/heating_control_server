@@ -1,4 +1,6 @@
 import logging
+
+from protocols.ha_protocol_handler import HAProtocolHandler
 from .mqtt_protocol_handler import MQTTProtocolHandler
 from .protocol_handler_base import ProtocolHandlerBase
 from .protocol_handler_callbacks import ProtocolHandlerCallbacks
@@ -11,11 +13,14 @@ class Protocols:
     def __init__(self, config_protocols, callbacks: ProtocolHandlerCallbacks):
         self.config_protocols: dict = config_protocols
         self.logger: logging.Logger = logging.getLogger('hcs.protocols')
-        self.protocol_handlers: dict = {}
+        self.protocol_handlers: dict[str, ProtocolHandlerBase] = {}
         # Only MQTT protocol is known so far
-        MQTT = MQTTProtocolHandler.get_config_type()
+        MQTT = MQTTProtocolHandler.get_protocol_type()
         if MQTT in config_protocols:
             self.protocol_handlers[MQTT] = MQTTProtocolHandler(config_protocols[MQTT], callbacks)
+        HA = HAProtocolHandler.get_protocol_type()
+        if HA in config_protocols:
+            self.protocol_handlers[HA] = HAProtocolHandler(config_protocols[HA], callbacks)
 
     def stop(self):
         for handler in self.protocol_handlers.values():
@@ -25,19 +30,25 @@ class Protocols:
         return self.protocol_handlers.keys()
 
     # Find, in all protocol handlers, the instance of the connexion client from given name
-    def get_client_by_name(self, client_name: str) -> object:
+    def get_protocol_client_by_name(self, protocol_client_name: str) -> object:
         for handler in self.protocol_handlers.values():
-            client = handler.get_client_from_name(client_name)
+            client = handler.get_protocol_client_by_name(protocol_client_name)
             if client:
                 return client
         return None
 
-    def get_protocol_type_from_name(self, client_name: str) -> str:
+    def get_protocol_type_from_name(self, protocol_client_name: str) -> str:
         for prot_type in self.protocol_handlers:
-            client = self.protocol_handlers[prot_type].get_client_from_name(client_name)
+            client = self.protocol_handlers[prot_type].get_protocol_client_by_name(protocol_client_name)
             if client:
                 return prot_type
         return None
+
+    def get_protocol_names_from_type(self, protocol_type: str) -> list[str]:
+            result:list[str] = []
+            if protocol_type in self.config_protocols:
+                result = [item['name'] for item in self.config_protocols[protocol_type]]
+            return result
 
     def connect(self):
         for handler in self.protocol_handlers.values():
@@ -47,20 +58,21 @@ class Protocols:
         for handler in self.protocol_handlers.values():
             handler.disconnect()
 
-    def is_connected(self, protocol_type, client_name):
-        client = self.protocol_handlers[protocol_type].get_client_from_name(client_name)
-        if client:
-            return client.is_connected()
+    def is_connected(self, protocol_type, protocol_client_name)->bool:
+        if protocol_type in self.protocol_handlers:
+            client = self.protocol_handlers[protocol_type].get_protocol_client_by_name(protocol_client_name)
+            if client:
+                return client.is_connected()
         return False
 
-    def are_all_connected(self):
+    def are_all_connected(self)->bool:
         for handler in self.protocol_handlers.values():
             if not handler.is_connected():
                 return False
         return True
 
     # protocol_params content depends on the protocol handler implementation
-    def send_message(self, protocol_type: str, client_name: str, protocol_msg_params:dict):
+    def send_message(self, protocol_type: str, protocol_client_name: str, protocol_msg_params:dict):
         handler: ProtocolHandlerBase = self.protocol_handlers.get(protocol_type, None)
         if handler:
-            handler.send_message(client_name, protocol_msg_params)
+            handler.send_message(protocol_client_name, protocol_msg_params)
