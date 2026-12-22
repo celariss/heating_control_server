@@ -1,6 +1,6 @@
 __author__      = "Jérôme Cuq"
 
-VERSION = '1.4.2'
+VERSION = '1.4.3'
 
 ## Standalone boilerplate before relative imports 
 # For relative imports to work in Python 3.6
@@ -60,10 +60,13 @@ class Controller(
         self.lost_devices_detector_thread:ThreadBase = ThreadBase()
         self.lost_devices_detector_period_sec:int = 60
 
-    def start(self):
+    def start(self, parameters:dict = {}):
         """
+            arguments may contain :
+            - "hass_instance" : (type HomeAssistant)
             :raises CfgError: in case of any error in parameters from configuration file
         """
+        self.parameters:dict = parameters
         self.__init_logging()
         self.logger.info('Smart Heater server V'+VERSION)
         self.configuration = Configuration(self.config_path, self.config_files_prefix)
@@ -93,12 +96,14 @@ class Controller(
         self.remote_control = RemoteControl(config_remote, self.devices, self.discovered_devices, VERSION, self)
         self.remote_control.start()
 
+        self.device_interfaces.start()
+
         config_scheduler = self.configuration.get_scheduler()
         self.scheduler = Scheduler(config_scheduler,
                                 self, self.devices,
                                 self.configuration.get_scheduler_init_delai(),
                                 self.configuration.get_scheduler_manual_mode_reset_event())
-
+        
         self.protocols.connect()
 
         self.lost_devices_detector_thread.start(self.__lost_devices_detector_thread)
@@ -338,7 +343,7 @@ class Controller(
             self.discovered_devices[device.entity].update_available()
             if device.entity in self.devices:
                 device_ = self.devices[device.entity]
-                self.logger.info("Device['"+device_.name+"'] discovered in domotic server !")
+                self.logger.info(f"Device['{device_.name}'] with entity<{device_.entity}> discovered in server <{device_.protocol_type}:{device_.protocol_client_name}>")
                 device_.current_temperature = device.current_temperature
                 device_.min_temperature = device.min_temperature
                 device_.max_temperature = device.max_temperature
@@ -350,7 +355,7 @@ class Controller(
                 if previous!=device_.available:
                     self.__on_device_availability_changed(device_)
             else:
-                self.logger.info("Device['"+device.name+"'] discovered in domotic server !")
+                self.logger.info(f"Device['{device.name}'] with entity<{device.entity}> discovered in server <{device.protocol_type}:{device.protocol_client_name}>")
             # We need to notify devices consumers
             self.device_interfaces.on_discovered_devices(self.discovered_devices)
             self.remote_control.on_discovered_devices(self.discovered_devices)
@@ -384,6 +389,9 @@ class Controller(
 
     def get_protocol_names_from_type(self, protocol_type: str) -> list[str]:
         return self.protocols.get_protocol_names_from_type(protocol_type)
+
+    def get_start_parameters(self) -> dict:
+        return self.parameters
     ################################################################################
     # END OF DeviceInterfaceCallbacks implementation
     ################################################################################
@@ -626,7 +634,7 @@ class Controller(
     # param_name may be either :
     # - 'setpoint' : param_value must be a float.
     def set_device_parameter(self, remote_name:str, device_name, param_name, param_value, context:any):
-        self.logger.debug("[from '"+remote_name+"'] Received a new device parameter for '{device_name}': '{param_name}' = '{param_value}'")
+        self.logger.info(f"[from '{remote_name}'] Received a new device parameter for '{device_name}': '{param_name}' = '{param_value}'")
         err:CfgError = None
         device_:Device = self.__find_device_by_name(device_name)
         if device_:
@@ -637,7 +645,7 @@ class Controller(
             self.remote_control.on_server_response(remote_name, context, 'success')
         else:
             self.remote_control.on_server_response(remote_name, context, 'failure', err.to_dict())
-            self.logger.error("Could not set device parameter for '{device_name}' with param '{param_name}' = '{param_value}'")
+            self.logger.error(f"Could not set device parameter for '{device_name}' with param '{param_name}' = '{param_value}'")
     ################################################################################
     # END OF RemoteControlCallbacks implementation
     ################################################################################

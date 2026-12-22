@@ -53,7 +53,13 @@ class DeviceInterfaces:
         self.logger.info(f"Initializing protocol <{HA}> : {len(prot_devices)} devices out of {len(devices)}")
         self.interfaces[HA] = HADeviceInterface(prot_devices, prot_auto_discovery, callbacks)
 
+    def start(self):
+        self.logger.info("starting device interfaces")
+        for item in self.interfaces.values():
+            item.start()
+
     def stop(self):
+        self.logger.info("stopping device interfaces")
         for item in self.interfaces.values():
             item.stop()
 
@@ -79,8 +85,9 @@ class DeviceInterfaces:
             self.interfaces[protocol_type].on_devices(prot_devices)
 
     def on_discovered_devices(self, devices:dict[str,Device]):
-        for interface in self.interfaces.values():
-            interface.on_discovered_devices(devices)
+        for protocol_type in self.interfaces:
+            prot_devices = self.__get_devices(devices, protocol_type)
+            self.interfaces[protocol_type].on_discovered_devices(prot_devices)
 
     # Ask for a device parameter change
     # param_name may be either :

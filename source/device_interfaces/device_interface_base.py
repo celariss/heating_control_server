@@ -20,9 +20,12 @@ class DeviceInterfaceBase:
         """
         pass
 
+    def start(self):
+        pass
+
     def stop(self):
         pass
-    
+
     def on_client_connect(self, protocol_client_name: str):
         pass
     

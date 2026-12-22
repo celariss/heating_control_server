@@ -56,6 +56,9 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
         self.auto_discovery: list[dict] = auto_discovery
         self.device_topic_re: re.Pattern = re.compile('([^/]+)/([^/]+)/?')
 
+    def start(self):
+        pass
+
     def stop(self):
         pass
 
@@ -64,13 +67,15 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
             topic = self.__get_mqtt_topic(
                 device.protocol_params, EDevTopic.set_setpoint_subtopic.value)
             if topic:
-                self.logger.info("["+device.protocol_client_name+"]: Setting "+param_name +
-                                 " for device['"+device.name+"'] with value '"+str(param_value)+"'")
+                self.logger.info(f"[{device.protocol_client_name}]: Setting {param_name}"
+                                 f" for device['{device.name}'] with value '{param_value}'")
                 self.callbacks.send_message_to_device(
                     device, {'type': 'publish', 'topic': topic, 'payload': str(param_value)})
             else:
                 self.logger.error("Missing topic '"+EDevTopic.set_setpoint_subtopic.value +
                                   "' in device '"+device.name+"' configuration")
+        else:
+            self.logger.warning(f'Can not set {param_name} on device [{device.protocol_client_name}] : invalid param <{param_name}>')
 
     def on_devices(self, devices: dict[str, Device]):
         # We check the content of devices
@@ -187,6 +192,8 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
     def __check_devices(self, devices: dict[str, Device]) -> CfgError:
         mandatories:list = [t.value for t in EDevTopic]
         for device in devices.values():
+            if device.protocol_type != MQTTProtocolHandler.get_protocol_type():
+                return CfgError(ECfgError.BAD_VALUE, '/devices/'+device.name+"/protocol[name='"+device.protocol_client_name+"']/params", 'protocol_type', {'value':device.protocol_type},self.logger)
             missing: list = common.get_missing_mandatories(device.protocol_params, mandatories)
             if len(missing) > 0:
                 return CfgError(ECfgError.MISSING_NODES, '/devices/'+device.name+"/protocol[name='"+device.protocol_client_name+"']/params", None, {'missing_children':missing}, self.logger)

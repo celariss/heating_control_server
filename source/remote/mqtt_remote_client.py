@@ -55,7 +55,7 @@ class MQTTRemoteClient(RemoteClientBase):
         if self.is_alive_period == -1:
             raise CfgError(ECfgError.BAD_VALUE, '/remote_control/protocol/params', 'is_alive_period', {'value': params['is_alive_period']}, self.logger)
         self.is_alive_thread: ThreadBase = ThreadBase()
-        self.on_devices(copy.copy(devices))
+        self.devices = copy.copy(devices)
 
     def start(self):
         self.is_alive_thread.start(self.__is_alive_thread)
@@ -75,6 +75,9 @@ class MQTTRemoteClient(RemoteClientBase):
         self.client.publish(data_json, self.send_scheduler_topic, retain=True)
 
     def on_devices(self, devices: dict[str, Device]):
+        self.__on_devices(devices, False)
+
+    def __on_devices(self, devices: dict[str, Device], force_send:bool):
         # Remove topic of devices that do not exist anymore
         for deventity in self.devices:
             if not deventity in devices:
@@ -83,7 +86,7 @@ class MQTTRemoteClient(RemoteClientBase):
         # must publish data for new devices (current temp & setpoint)
         publish_list:list = []
         for entity in devices:
-            if not entity in self.devices:
+            if force_send or (not entity in self.devices):
                 publish_list.append(entity)
         # publish devices list
         self.devices = copy.copy(devices)
@@ -144,7 +147,7 @@ class MQTTRemoteClient(RemoteClientBase):
         # We need to erase all previous published data for old devices may be still there
         self.client.subscribe(self.send_device_states_base_topic+'/#', 1)
 
-        self.__publish_devices()
+        self.__on_devices(self.devices, True)
         self.__publish_discovered_devices()
 
     def on_client_disconnect(self):

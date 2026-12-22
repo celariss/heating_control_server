@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback, CoreState
 from homeassistant.helpers.typing import ConfigType
 from homeassistant import config_entries
 from homeassistant.components import mqtt
-#from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.event import async_track_state_change_filtered, TrackStates
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 
@@ -23,13 +23,15 @@ _LOGGER = logging.getLogger(__name__)
 # __package__ == custom_components.heating_control_srv
 from pathlib import Path
 import sys
-DIR = Path(__file__).resolve().parent
+DIR = os.path.join(Path(__file__).resolve().parent, 'heating_control_server')
 sys.path.insert(0, str(DIR))
-from heating_control_server.controller import Controller
-from heating_control_server.errors import CfgError
+
+from controller import Controller
+from errors import CfgError
+from protocols import ha_api_wrapper
+
 
    
-
 # (deprecated) @asyncio.coroutine
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Setup our skeleton component."""
@@ -114,6 +116,22 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
                 # To be tested
                 await mqtt.async_publish(hass, discovery_topic, "", qos=1, retain=True)
 
+    def __start_controller(heating_control_server):
+        _LOGGER.info('starting Controller')
+        try:
+            # global_hass is needed by HA protocol handler in heating control server
+            heating_control_server.start(parameters={'hass_instance':hass})
+        except CfgError as exc:
+            _LOGGER.error("Could not start heating server : "+exc.generic_desc,DOMAIN)
+            heating_control_server.stop()
+            heating_control_server = None
+            raise exc
+        except Exception as exc:
+            _LOGGER.error("unexpected exception : "+str(exc))
+            raise exc
+        if heating_control_server:
+            _LOGGER.info("Heating control server started successfully")
+
     async def _on_ha_started(_event: Event | None = None) -> None:
         """Run logic once Home Assistant has finished starting."""
         # Check that MQTT component is available
@@ -135,7 +153,9 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
             domains={"climate"}
         )
         # Listening for state changes on all climate entities
-        unsub = async_track_state_change_filtered(hass, track_filter, async_climate_change_listener)
+        config_entry.async_on_unload(
+            async_track_state_change_filtered(hass, track_filter, async_climate_change_listener)
+        )
         
         # publish all current states of climate entities
         await async_get_climate_entities(hass)
@@ -194,27 +214,19 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
     # Store a reference to the unsubscribe function to cleanup if an entry is unloaded.
     hass_data["unsub_options_update_listener"] = unsub_options_update_listener
     hass.data[DOMAIN][config_entry.entry_id] = hass_data
-    
-    _LOGGER.info('starting Controller')
-    heating_control_server = Controller('/config/', 'heating_ctrl_')
-    try:
-        heating_control_server.start()
-    except CfgError as exc:
-        _LOGGER.error("Could not start heating server : "+exc.generic_desc,DOMAIN)
-        heating_control_server.stop()
-        heating_control_server = None
-    hass.data[DOMAIN][DATA_SERVER] = heating_control_server
 
-    if heating_control_server:
-        _LOGGER.info("Heating control server started successfully")
-         # create to task to wait for HA to be fully started before executing MQTT subscription and publishing of climate entities
-        if hass.state == CoreState.running or hass.is_running:
-            # HA is already fully started, so we can run the logic directly
-            hass.async_create_task(_on_ha_started())
-        else:
-            config_entry.async_on_unload(
-                hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _on_ha_started)
-            )
+    heating_control_server = Controller('/config/', 'heating_ctrl_')
+    hass.data[DOMAIN][DATA_SERVER] = heating_control_server
+    hass.async_add_executor_job(__start_controller, heating_control_server)
+
+    # create to task to wait for HA to be fully started before executing MQTT subscription and publishing of climate entities
+    if hass.state == CoreState.running or hass.is_running:
+        # HA is already fully started, so we can run the logic directly
+        hass.async_create_task(_on_ha_started())
+    else:
+        config_entry.async_on_unload(
+            hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _on_ha_started)
+        )
     
     return True
     

@@ -1,13 +1,18 @@
 __author__      = "Jérôme Cuq"
 
-import sys
+import sys, os
 import argparse
 import time
 import logging
 import json
 import random
 
-from source.protocols import mqttclient
+from pathlib import Path
+import sys
+DIR = os.path.join(Path(__file__).resolve().parent, 'source')
+sys.path.insert(0, str(DIR))
+
+from protocols import mqttclient
 from paho.mqtt.reasoncodes import ReasonCode
 
 removeall:bool = False

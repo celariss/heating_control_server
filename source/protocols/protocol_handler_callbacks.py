@@ -13,3 +13,6 @@ class ProtocolHandlerCallbacks:
 
     def on_server_alive_for_client(self, protocol_type: str, client_name: str, is_alive:bool):
         pass
+
+    def get_start_parameters(self) -> dict:
+        pass
