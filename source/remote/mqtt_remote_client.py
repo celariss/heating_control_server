@@ -72,7 +72,7 @@ class MQTTRemoteClient(RemoteClientBase):
     def on_scheduler(self, scheduler_config: dict):
         self.logger.debug("MQTTRemoteClient.on_scheduler()")
         data_json = json.dumps(scheduler_config, default=str)
-        self.client.publish(data_json, self.send_scheduler_topic, retain=True)
+        self.__publish(data_json, self.send_scheduler_topic, 'send scheduler data', retain=True)
 
     def on_devices(self, devices: dict[str, Device]):
         self.__on_devices(devices, False)
@@ -114,7 +114,7 @@ class MQTTRemoteClient(RemoteClientBase):
             data_json = data_json + '{"name": "' + device.name + \
                 '", "mqttid": "' + mqttid + '", "srventity":"' + entity + '"}'
         data_json = data_json + ']'
-        self.client.publish(data_json, self.send_devices_topic, retain=True)
+        self.__publish(data_json, self.send_devices_topic, 'send devices data', retain=True)
         self.logger.debug(f"MQTTRemoteClient.__publish_devices( {data_json} )")
 
     def __publish_discovered_devices(self):
@@ -129,7 +129,7 @@ class MQTTRemoteClient(RemoteClientBase):
             data_json = data_json + '{"name": "' + device.name + \
                 '", "srventity":"' + entity + '"}'
         data_json = data_json + ']'
-        self.client.publish(data_json, self.send_entities_topic, retain=True)
+        self.__publish(data_json, self.send_entities_topic, 'send entities', retain=True)
         self.logger.debug(data_json)
 
     def on_client_connect(self):
@@ -140,7 +140,7 @@ class MQTTRemoteClient(RemoteClientBase):
 
         scheduler = self.callbacks.get_scheduler_config()
         data_json = json.dumps(scheduler, default=str, ensure_ascii=False)
-        self.client.publish(data_json, self.send_scheduler_topic, retain=True)
+        self.__publish(data_json, self.send_scheduler_topic, 'send scheduler data', retain=True)
         # self.logger.debug(data_json)
 
         # Subscribe to output topic :
@@ -163,7 +163,7 @@ class MQTTRemoteClient(RemoteClientBase):
              }, default=str)
         else:
             data_json = ''
-        self.client.publish(data_json, topic, retain=True, qos=1)
+        self.__publish(data_json, topic, 'send is_alive', retain=True, qos=1)
 
     def on_client_message(self, message):
         self.logger.debug(f"MQTTRemoteClient.on_client_message({message.payload})")
@@ -272,11 +272,11 @@ class MQTTRemoteClient(RemoteClientBase):
              "max_temp": device.max_temperature,
              }, default=str)
         self.logger.debug(f"MQTTRemoteClient.send_device_data({data_json})")
-        self.client.publish(data_json, topic, retain=True, qos=1)
+        self.__publish(data_json, topic, f"send device '{device.name}' data", retain=True, qos=1)
 
     def __remove_device_topic(self, mqttid:str):
-        self.client.publish('', self.__get_device_states_topic(mqttid), retain=True, qos=1)
-        self.logger.info("Removed old device topic : "+mqttid)
+        if self.__publish('', self.__get_device_states_topic(mqttid), f"remove topic '{mqttid}'", retain=True, qos=1):
+            self.logger.info("Removed old device topic : "+mqttid)
 
     def __get_device_states_topic(self, mqttid:str) -> str:
         return self.send_device_states_base_topic + '/' + mqttid
@@ -302,8 +302,18 @@ class MQTTRemoteClient(RemoteClientBase):
             data_json = json.dumps({'cmd':context, 'status': status, 'error': error}, default=str)
         else:
             data_json = json.dumps({'cmd':context, 'status': status}, default=str)
-        self.client.publish(data_json, topic, retain=False, qos=1)
+        self.__publish(data_json, topic, "send server response", retain=False, qos=1)
 
+    def __publish(self, data_json, topic, op_desc, retain=False, qos=1) -> bool:
+        if self.client.is_connected():
+            if self.client.publish(data_json, topic, retain=retain, qos=qos):
+                return True
+            else:
+                self.logger.warning(f"could not {op_desc}")
+        else:
+            self.logger.warning(f"could not {op_desc} : NOT CONNECTED")
+        return False
+            
     # Thread that sends is alive ping
     def __is_alive_thread(self):
         self.logger.info('mqtt "server is alive" thread started')

@@ -56,9 +56,7 @@ def config_step(flowObject : config_entries.ConfigFlow, user_input, initial_conf
             if not initial_config:
                 # we update the integration data to reflect changes made by the user
                 # TBD
-
-                # we update the config data in HA with the new data
-                flowObject.config_entry.data = user_input
+                pass
 
             return flowObject.async_create_entry(
                     title=TITLE,
@@ -106,16 +104,22 @@ class HCSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry):
         """Get the options flow for this handler."""
-        return HCSOptionsFlow(config_entry)
+        return HCSOptionsFlow()
 
 
 class HCSOptionsFlow(config_entries.OptionsFlow):
-    def __init__(self, config_entry):
-        """Initialize options flow."""
-        self.config_entry = config_entry
-
     async def async_step_init(self, user_input=None):
-        """Manage the options."""
-        _LOGGER.debug("%s.HCSOptionsFlow.async_step_init()",DOMAIN)
+        """Manage integration options."""
 
-        return config_step(self, user_input, False)
+        if user_input is not None:
+            return self.async_create_entry(
+                title="",
+                data=user_input,
+            )
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=build_config_schema(
+                dict(self.config_entry.options)
+            ),
+        )

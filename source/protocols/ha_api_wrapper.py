@@ -16,7 +16,7 @@ class HAHelpers:
     async def call_sync_func_outside_ha(
         hass:HomeAssistant,
         wait:bool,
-        job_end_func,
+        job_end_func:Callable,
         sync_func: Callable[..., Coroutine[Any, Any, Any]],
         *args: Any,
         **kwargs: Any,
@@ -24,7 +24,7 @@ class HAHelpers:
         """ Call a sync function outside the HA thread, using the job executor
             if 'wait' is True : wait for the sync_func to end and return its return value
             if 'wait' is False:
-                - if 'job_end_func' is not None, it will be called at the end of sync_func execution
+                - if 'job_end_func' is not None, it will be called (with a future as parameter) at the end of sync_func execution
                   you can catch exception in job_end_func when calling future.result()
                 - if 'job_end_func' is None, a asyncio future object is returned
             Note : must be called from the HA thread"""
@@ -69,22 +69,40 @@ class HAHelpers:
             # call_soon_threadsafe only accepts *args, so we use partial for **kwargs
             hass.loop.call_soon_threadsafe(partial(sync_func, *args, **kwargs))
 
+    def register_unload_callback(config_entry, callback, logger, name):
+        ### This is a helper that send explicit logs in case of any error during async_unload_entry() execution
+        ### To use it, replace any call to config_entry.async_on_unload() by HAHelpers.register_unload_callback() ###
+        def traced_callback():
+            logger.info(f"[UNLOAD] start unloading of {name}")
+
+            try:
+                result = callback()
+            except Exception:
+                import traceback
+                traceback.print_exc()
+                raise
+
+            logger.info(f"[UNLOAD] unloading of {name} ended, result={result!r}",)
+            return result
+
+        config_entry.async_on_unload(traced_callback)
+
 
 class HAApiWrapper:
     """ This class accesses HomeAssistant instance using the global variable 'hass_instance'
         So defining the variable is a prerequisite """
-    def __init__(self, hass_instance:HomeAssistant, logger:logging.Logger, on_climate_change_callback:function, on_ha_started:function = None, start_delai_sec:float = 0):
+    def __init__(self, hass_instance:HomeAssistant, config_entry:ConfigEntry, logger:logging.Logger, on_climate_change_async:function, on_ha_started_async:function = None, start_delai_sec:float = 0):
         self.logger:logging.Logger = logger
-        self.on_climate_change_callback = on_climate_change_callback
-        self.on_ha_started = on_ha_started
+        self.on_climate_change_async = on_climate_change_async
+        self.on_ha_started_async = on_ha_started_async
         self.start_delai_sec:float = start_delai_sec
-        self.config_entry:ConfigEntry = None
+        self.config_entry:ConfigEntry = config_entry
         self.hass:HomeAssistant = hass_instance
-        if self.hass:
+        if self.hass and self.config_entry:
             self.logger.info("Connecting to HA...")
             HAHelpers.call_sync_func_in_ha(self.hass, self.__start)
         else:
-            self.logger.error("could not get HomeAssistant instance. Please define 'hass_instance' in parameters when calling controller.start()")
+            self.logger.error("could not get HomeAssistant objects. Please define 'hass_instance' and 'config_entry' in parameters when calling controller.start()")
 
     def send_setpoint(self, ha_entity:str, value:float):
         if self.hass:
@@ -92,10 +110,7 @@ class HAApiWrapper:
 
     @callback
     def __start(self):
-        DOMAIN = "heating_control_srv"
-        entries = self.hass.config_entries.async_entries(DOMAIN)
-        if len(entries)>0:
-            self.config_entry = entries[0]
+        if self.config_entry:
             self.logger.info('Connexion to Home Assistant API : SUCCESS')
             # Wait for HA to be fully started before executing __on_ha_started
             # or execute it immediatly if HA is already started
@@ -123,8 +138,8 @@ class HAApiWrapper:
     async def __on_ha_started(self, hass:HomeAssistant):
         self.logger.info('Home Assistant fully started, getting all current states')
 
-        if self.on_ha_started is not None:
-            self.on_ha_started()
+        if self.on_ha_started_async is not None:
+            await self.on_ha_started_async()
 
         if self.start_delai_sec:
             await asyncio.sleep(self.start_delai_sec)
@@ -144,9 +159,8 @@ class HAApiWrapper:
         )
 
         # Listening for state changes on all climate entities
-        self.config_entry.async_on_unload(
-            async_track_state_change_filtered(self.hass, track_filter, self.__climate_change_listener)
-        )
+        tracker = async_track_state_change_filtered(self.hass, track_filter, self.__climate_change_listener)
+        self.config_entry.async_on_unload(tracker.async_remove)
 
     # Function called when a change is detected on a climate entity in HA
     async def __climate_change_listener(self, event: Event[EventStateChangedData]):
@@ -155,4 +169,4 @@ class HAApiWrapper:
         entity:str = event.data.get("entity_id")
         if entity.startswith('climate.'):
             # Filter entities of the 'climate' domain
-            self.on_climate_change_callback(entity[len('climate.'):], old_state, new_state)
+            await self.on_climate_change_async(entity[len('climate.'):], old_state, new_state)

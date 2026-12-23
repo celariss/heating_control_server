@@ -1,15 +1,15 @@
 __author__      = "Jérôme Cuq"
 
-VERSION = '1.4.3'
+VERSION = '1.4.4'
 
 ## Standalone boilerplate before relative imports 
 # For relative imports to work in Python 3.6
-from datetime import timedelta, timezone
+import os
 from pathlib import Path
 import sys,time,copy
 from command_repeater import CommandRepeater, PendingCommand
-import device
 from errors import *
+from logging_wrapper import LoggingWrapper
 from thread_base import ThreadBase
 
 DIR = Path(__file__).resolve().parent
@@ -28,9 +28,6 @@ from remote.remote_control import RemoteControl
 from remote.remote_control_callbacks import RemoteControlCallbacks
 
 import logging
-import logging.config
-import yaml
-import os
 
 import common
 
@@ -59,15 +56,22 @@ class Controller(
         self.device_interfaces: DeviceInterfaces = None
         self.lost_devices_detector_thread:ThreadBase = ThreadBase()
         self.lost_devices_detector_period_sec:int = 60
+        self.logging_wrapper:LoggingWrapper = LoggingWrapper()
 
     def start(self, parameters:dict = {}):
         """
             arguments may contain :
             - "hass_instance" : (type HomeAssistant)
+            - "config_entry" : (type ConfigEntry)
             :raises CfgError: in case of any error in parameters from configuration file
         """
         self.parameters:dict = parameters
-        self.__init_logging()
+        self.logger = logging.getLogger("hcs.controller")
+        config_file_path = os.path.join(
+            self.config_path,
+            self.config_files_prefix + "logging.yaml",
+        )
+        self.logging_wrapper.init(config_file_path)
         self.logger.info('Smart Heater server V'+VERSION)
         self.configuration = Configuration(self.config_path, self.config_files_prefix)
         Device.lost_device_delay = self.configuration.get_device_lost_delay()
@@ -130,6 +134,7 @@ class Controller(
             self.devices = {}
             self.device_interfaces = None
             self.logger.info('Server stopped')
+            self.logging_wrapper.close()
 
 
     def __set_device_parameter(self, device_entity:str, param_name:str, param_value, force_update: bool) -> CfgError:
@@ -329,7 +334,7 @@ class Controller(
             self.repeater.removeCommand(device.entity, 'setpoint')
             if device_.setpoint != value:
                 device_.setpoint = value
-                self.logger.info("Setpoint for device['"+device_.name+"'] has changed. New value : '"+str(value)+"°'")
+                self.logger.info("Device['"+device_.name+"']: setpoint has changed to "+str(value)+"°")
                 self.scheduler.on_device_setpoint(device_)
             self.remote_control.on_device_setpoint(device_)
 
@@ -343,7 +348,7 @@ class Controller(
             self.discovered_devices[device.entity].update_available()
             if device.entity in self.devices:
                 device_ = self.devices[device.entity]
-                self.logger.info(f"Device['{device_.name}'] with entity<{device_.entity}> discovered in server <{device_.protocol_type}:{device_.protocol_client_name}>")
+                self.logger.info(f"Discovered device '{device_.name}' with entity '{device_.entity}>' in server '{device_.protocol_type}:{device_.protocol_client_name}'")
                 device_.current_temperature = device.current_temperature
                 device_.min_temperature = device.min_temperature
                 device_.max_temperature = device.max_temperature
@@ -355,7 +360,7 @@ class Controller(
                 if previous!=device_.available:
                     self.__on_device_availability_changed(device_)
             else:
-                self.logger.info(f"Device['{device.name}'] with entity<{device.entity}> discovered in server <{device.protocol_type}:{device.protocol_client_name}>")
+                self.logger.info(f"Discovered device '{device.name}' with entity '{device.entity}' in server '{device.protocol_type}:{device.protocol_client_name}'")
             # We need to notify devices consumers
             self.device_interfaces.on_discovered_devices(self.discovered_devices)
             self.remote_control.on_discovered_devices(self.discovered_devices)
@@ -654,16 +659,6 @@ class Controller(
     ################################################################################
     # PRIVATE METHODS
     ################################################################################
-
-    def __init_logging(self):
-        config_file_path = os.path.join(self.config_path, self.config_files_prefix+'logging.yaml')
-        if os.path.exists(config_file_path):
-            config_file = open(config_file_path, 'r')
-            logging_config = yaml.load(config_file,Loader=yaml.Loader)
-            logging.config.dictConfig(logging_config)
-        else:
-            logging.root.level = logging.INFO
-        self.logger = logging.getLogger('hcs.controller')
 
     # return True if all clients used by devices are connected
     def __are_all_devices_connected(self):

@@ -56,8 +56,10 @@ class HADeviceInterface(DeviceInterfaceBase):
             else:
                 self.client_name = clients[0]
                 self.logger.info(f"Home Assistant API interface enabled with protocol client '{self.client_name}'")
-                hass_instance = self.callbacks.get_start_parameters().get('hass_instance', None)
-                self.ha_api_wrapper = ha_api_wrapper.HAApiWrapper(hass_instance, self.logger, self.__on_climate_change, start_delai_sec=1)
+                params:dict = self.callbacks.get_start_parameters()
+                hass_instance = params.get('hass_instance', None)
+                config_entry = params.get('config_entry', None)
+                self.ha_api_wrapper = ha_api_wrapper.HAApiWrapper(hass_instance, config_entry, self.logger, self.__on_climate_change, start_delai_sec=1)
         else:
             log_text = "Home Assistant API interface disabled (API files are not accessible)"
         if log_text:
@@ -116,7 +118,7 @@ class HADeviceInterface(DeviceInterfaceBase):
 
     # Function called when a change is detected on a climate entity in HA
     # The goal here is to get the new state of the climate entity
-    def __on_climate_change(self, entity:str, old_state, new_state):
+    async def __on_climate_change(self, entity:str, old_state, new_state):
         #self.logger.debug(f"Entity change : id={entity}, state={new_state.attributes}")
 
         try:
