@@ -10,11 +10,7 @@ from homeassistant.const import CONF_DEVICE, CONF_DEVICES
 from homeassistant.components import usb
 from homeassistant.core import callback
 
-from .const import (
-    DOMAIN,
-    CONF_TEST,
-    TITLE,
-)
+from .const import *
 
 # Internal definitions
 _LOGGER = logging.getLogger(__name__)
@@ -108,6 +104,7 @@ class HCSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class HCSOptionsFlow(config_entries.OptionsFlow):
+
     async def async_step_init(self, user_input=None):
         """Manage integration options."""
 
@@ -117,9 +114,21 @@ class HCSOptionsFlow(config_entries.OptionsFlow):
                 data=user_input,
             )
 
+        options = self.config_entry.options
+
+        schema = vol.Schema({
+            vol.Required(
+                CONF_MQTT_RELAY,
+                default=options.get(CONF_MQTT_RELAY, True),
+            ): bool,
+
+            vol.Required(
+                CONF_SERVER_ENABLED,
+                default=options.get(CONF_SERVER_ENABLED, True),
+            ): bool,
+        })
+
         return self.async_show_form(
             step_id="init",
-            data_schema=build_config_schema(
-                dict(self.config_entry.options)
-            ),
+            data_schema=schema,
         )

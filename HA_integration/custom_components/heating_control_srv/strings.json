@@ -1,32 +1,24 @@
 {
   "config": {
-    "error": {
-    },
-    "abort": {
-      "single_instance_allowed": "Only one configuration process is allowed at a time"
-    },
     "step": {
       "user": {
-        "data": {
-          "test": "Test value"
-        },
-        "description": "Global options for heating control server integration",
-        "title": "Heating Control Server"
+        "title": "Heating Control Server",
+        "description": "Ajouter une instance du serveur de chauffage."
       }
+    },
+    "abort": {
+      "single_instance_allowed": "Une seule instance est autorisée."
     }
   },
   "options": {
-    "error": {
-    },
-    "abort": {
-    },
     "step": {
       "init": {
+        "title": "Heating Control Server",
+        "description": "Configuration des fonctions du serveur",
         "data": {
-          "test": "Test value"
-        },
-        "description": "Global options for heating control server integration",
-        "title": "Heating Control Server"
+          "mqtt_relay": "Relais MQTT",
+          "server_enabled": "Exécution du serveur de chauffage"
+        }
       }
     }
   }

@@ -70,32 +70,40 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
 
 
     _LOGGER.info("Loading %s custom component entry",DOMAIN)
+
+    # Getting options
+    mqtt_relay = config_entry.options.get(CONF_MQTT_RELAY, True)
+    server_enabled = config_entry.options.get(CONF_SERVER_ENABLED, True)
+
     runtime_data:HeatingControlRuntimeData = HeatingControlRuntimeData()
     config_entry.runtime_data = runtime_data
 
-    runtime_data.mqtt_handler = MQTTHandler(hass, config_entry, _LOGGER, DOMAIN)
-    # clean all previously published climate entities on MQTT (to avoid stale data)
-    await runtime_data.mqtt_handler.clean_climate_topics()
+    if mqtt_relay:
+        runtime_data.mqtt_handler = MQTTHandler(hass, config_entry, _LOGGER, DOMAIN)
+        # clean all previously published climate entities on MQTT (to avoid stale data)
+        await runtime_data.mqtt_handler.clean_climate_topics()
 
     # Registers update listener to update config entry when options are updated.
     config_entry.async_on_unload(
         config_entry.add_update_listener(options_update_listener)
     )
-    
-    runtime_data.controller = Controller('/config/', 'heating_ctrl_')
-    # Starting controller in a thread outside HA
-    await HAHelpers.call_sync_func_outside_ha(hass, False, __on_start_controller_ended, __start_controller, runtime_data.controller)
 
-    # HAApiWrapper will :
-    # 1- call MQTTHandler.publish_climate_device_state for each state change in HA climate device
-    # 2- call MQTTHandler.subscribe_new_setpoint_command as soon as HA is fully started.
-    runtime_data.ha_api_wrapper = HAApiWrapper(
-        hass,
-        config_entry,
-        _LOGGER,
-        runtime_data.mqtt_handler.publish_climate_device_state,
-        runtime_data.mqtt_handler.subscribe_new_setpoint_command
-    )
+    if server_enabled:
+        runtime_data.controller = Controller('/config/', 'heating_ctrl_')
+        # Starting controller in a thread outside HA
+        await HAHelpers.call_sync_func_outside_ha(hass, False, __on_start_controller_ended, __start_controller, runtime_data.controller)
+
+    if mqtt_relay:
+        # HAApiWrapper will :
+        # 1- call MQTTHandler.publish_climate_device_state for each state change in HA climate device
+        # 2- call MQTTHandler.subscribe_new_setpoint_command as soon as HA is fully started.
+        runtime_data.ha_api_wrapper = HAApiWrapper(
+            hass,
+            config_entry,
+            _LOGGER,
+            runtime_data.mqtt_handler.publish_climate_device_state,
+            runtime_data.mqtt_handler.subscribe_new_setpoint_command
+        )
     
     return True
     
@@ -141,6 +149,6 @@ async def options_update_listener(
     hass: HomeAssistant, config_entry: config_entries.ConfigEntry
 ):
     _LOGGER = logging.getLogger(__name__)
-    _LOGGER.debug("%s.options_update_listener()",DOMAIN)
+    _LOGGER.info("%s.options_update_listener() : options have changed, reloading integration ...",DOMAIN)
     """Handle options update."""
     await hass.config_entries.async_reload(config_entry.entry_id)
