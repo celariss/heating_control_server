@@ -141,7 +141,7 @@ class HAApiWrapper:
         if self.on_ha_started_async is not None:
             await self.on_ha_started_async()
 
-        if self.start_delai_sec:
+        if self.start_delai_sec>0:
             await asyncio.sleep(self.start_delai_sec)
 
         # Getting all "initial" states of all climate entities

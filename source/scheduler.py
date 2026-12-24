@@ -434,4 +434,3 @@ class Scheduler:
         except Exception as exc:
             self.logger.error('Scheduler thread - unexpected exception :'+str(exc))
         self.logger.info('Scheduler thread has stopped')
-                    

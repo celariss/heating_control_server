@@ -32,7 +32,11 @@ class Device:
         self.available:bool = False
 
     def __str__(self) -> str:
-        return f"entity:'{self.entity}', name:'{self.name}', available: {self.available}"
+        return f"entity:'{self.entity}', name:'{self.name}'"
+
+    def to_string(self):
+        return(f"entity:'{self.entity}', name:'{self.name}', temp:'{self.current_temperature}', setpoint:'{self.setpoint}',"
+               f"available:{self.available}, server:'{self.protocol_type}:{self.protocol_client_name}'")
 
     def update_available(self):
         ### A device is considered available if it is reachable and has been updated recently

@@ -28,7 +28,7 @@ class DeviceInterfaceCallbacks:
     def on_discovered_device(self, device:Device):
         pass
 
-    def on_removed_device(self, device:Device):
+    def on_removed_device_from_protocol_client(self, device:Device):
         pass
 
     def get_protocol_type_from_name(self, client_name: str) -> str:

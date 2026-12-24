@@ -1,11 +1,12 @@
 __author__      = "Jérôme Cuq"
 
-VERSION = '1.4.4'
+VERSION = '1.4.5'
 
 ## Standalone boilerplate before relative imports 
 # For relative imports to work in Python 3.6
 import os
 from pathlib import Path
+import threading
 import sys,time,copy
 from command_repeater import CommandRepeater, PendingCommand
 from errors import *
@@ -57,6 +58,7 @@ class Controller(
         self.lost_devices_detector_thread:ThreadBase = ThreadBase()
         self.lost_devices_detector_period_sec:int = 60
         self.logging_wrapper:LoggingWrapper = LoggingWrapper()
+        self.devices_lock: threading.RLock = threading.RLock()
 
     def start(self, parameters:dict = {}):
         """
@@ -65,6 +67,7 @@ class Controller(
             - "config_entry" : (type ConfigEntry)
             :raises CfgError: in case of any error in parameters from configuration file
         """
+
         self.parameters:dict = parameters
         self.logger = logging.getLogger("hcs.controller")
         config_file_path = os.path.join(
@@ -139,9 +142,11 @@ class Controller(
 
     def __set_device_parameter(self, device_entity:str, param_name:str, param_value, force_update: bool) -> CfgError:
         self.logger.debug("__set_device_parameter()")
-        success:bool = device_entity in self.devices
-        if success:
-            device:Device = self.devices[device_entity]
+        device:Device = None
+        with self.devices_lock:
+            if device_entity in self.devices:
+                device = self.devices[device_entity]
+        if device:
             self.logger.debug(f"__set_device_parameter() : device <{device.name}, param <{param_name}>, value <{param_value}>")
             cmd:PendingCommand = self.repeater.getCommand(device_entity, param_name)
             if param_name == 'setpoint':
@@ -172,20 +177,24 @@ class Controller(
         while isAlive:
             self.logger.debug('lost_devices_detector_thread : looking for lost devices')
             try:
-                for entity in self.discovered_devices:
-                    device:Device = self.discovered_devices[entity]
-                    previous = device.available
-                    device.update_available()
-                    if previous and not device.available:
-                        if entity in self.devices:
-                            device = self.devices[entity]
-                            previous = device.available
-                            device.update_available()
-                            if previous!=device.available:
-                                self.__on_device_availability_changed(device)
-                        else:
-                            self.logger.info("Device['"+device.name+"'] is not available")
-                        self.logger.debug("lost_devices_detector_thread : Device['"+device.name+"'] is lost !")
+                devices_to_notify:list = []
+                with self.devices_lock:
+                    for entity in self.discovered_devices:
+                        device:Device = self.discovered_devices[entity]
+                        previous = device.available
+                        device.update_available()
+                        if previous and not device.available:
+                            if entity in self.devices:
+                                device = self.devices[entity]
+                                previous = device.available
+                                device.update_available()
+                                if previous!=device.available:
+                                    devices_to_notify.append(device)
+                            else:
+                                self.logger.info("Device['"+device.name+"'] is not available")
+                for device in devices_to_notify:
+                    self.__on_device_availability_changed(device)
+                    self.logger.debug("lost_devices_detector_thread : Device['"+device.name+"'] is lost !")
                 isAlive = self.lost_devices_detector_thread.wait(self.lost_devices_detector_period_sec)
             except Exception as e:
                 self.logger.error('lost_devices_detector_thread - exception : '+str(e))
@@ -205,17 +214,24 @@ class Controller(
     def apply_devices_setpoints(self, setpoints: dict[str,tuple[float,bool]]):
         self.logger.info("Applying new setpoints : "+self.__format_setpoints(setpoints))
         first = True
+        devices:dict = {}
+        with self.devices_lock:
+            devices = self.devices.copy()
         for device_entity in setpoints:
-            if device_entity in self.devices:
+            if device_entity in devices:
                 if not setpoints[device_entity][0]:
                     if not setpoints[device_entity][1]:
-                        self.devices[device_entity].scheduled_setpoint = None
+                        with self.devices_lock:
+                            if device_entity in self.devices:
+                                self.devices[device_entity].scheduled_setpoint = None
                 else:    
                     new_setpoint = common.toFloat(setpoints[device_entity][0], self.logger, "Invalid parameter in apply_devices_setpoints() : ")
                     if new_setpoint:
                         if first==False: time.sleep(0.5)
                         first = False
-                        self.devices[device_entity].scheduled_setpoint = new_setpoint
+                        with self.devices_lock:
+                            if device_entity in self.devices:
+                                self.devices[device_entity].scheduled_setpoint = new_setpoint
                         self.__set_device_parameter(device_entity, "setpoint", new_setpoint, False)
             else:
                 self.logger.error("Can not change setpoint for unknown device entity '"+device_entity+"'")
@@ -261,7 +277,8 @@ class Controller(
     def on_device_reachable(self, device:Device, reachable:bool):
         self.logger.debug("Device['"+device.name+"']: received reachable value '"+str(reachable)+"'")
         device_:Device = None
-        if device.entity in self.devices: device_ = self.devices[device.entity]
+        with self.devices_lock:
+            if device.entity in self.devices: device_ = self.devices[device.entity]
 
         if device_ and device_.reachable != reachable:
             previous_available = device_.available
@@ -279,7 +296,8 @@ class Controller(
     def on_device_last_updated(self, device:Device, value:datetime):
         self.logger.debug("Device['"+device.name+"']: received last_updated value '"+str(value)+"'")
         device_:Device = None
-        if device.entity in self.devices: device_ = self.devices[device.entity]
+        with self.devices_lock:
+            if device.entity in self.devices: device_ = self.devices[device.entity]
 
         if device_ and device_.last_updated != value:
             previous_available = device_.available
@@ -296,7 +314,8 @@ class Controller(
     def on_device_current_temperature(self, device:Device, value:float):
         self.logger.debug("Device['"+device.name+"']: received current_temperature '"+str(value)+"'")
         device_:Device = None
-        if device.entity in self.devices: device_ = self.devices[device.entity]
+        with self.devices_lock:
+            if device.entity in self.devices: device_ = self.devices[device.entity]
         if device_ and device_.current_temperature != value:
             device_.current_temperature = value
             self.remote_control.on_device_current_temperature(device_)
@@ -307,7 +326,8 @@ class Controller(
     def on_device_min_temperature(self, device:Device, value:float):
         self.logger.debug("Device['"+device.name+"']: received min_temperature '"+str(value)+"'")
         device_:Device = None
-        if device.entity in self.devices: device_ = self.devices[device.entity]
+        with self.devices_lock:
+            if device.entity in self.devices: device_ = self.devices[device.entity]
         if device_ and device_.min_temperature != value:
             device_.min_temperature = value
             self.remote_control.on_device_min_temperature(device_)
@@ -318,7 +338,8 @@ class Controller(
     def on_device_max_temperature(self, device:Device, value:float):
         self.logger.debug("Device['"+device.name+"']: received max_temperature '"+str(value)+"'")
         device_:Device = None
-        if device.entity in self.devices: device_ = self.devices[device.entity]
+        with self.devices_lock:
+            if device.entity in self.devices: device_ = self.devices[device.entity]
         if device_ and device_.max_temperature != value:
             device_.max_temperature = value
             self.remote_control.on_device_max_temperature(device_)
@@ -329,7 +350,8 @@ class Controller(
     def on_device_setpoint(self, device:Device, value:float):
         self.logger.debug("Device['"+device.name+"']: received setpoint '"+str(value)+"'")
         device_:Device = None
-        if device.entity in self.devices: device_ = self.devices[device.entity]
+        with self.devices_lock:
+            if device.entity in self.devices: device_ = self.devices[device.entity]
         if device_:
             self.repeater.removeCommand(device.entity, 'setpoint')
             if device_.setpoint != value:
@@ -343,45 +365,52 @@ class Controller(
 
     def on_discovered_device(self, device:Device):
         self.logger.debug("on_discovered_device('"+device.name+"')")
-        if not device.entity in self.discovered_devices:
-            self.discovered_devices[device.entity] = device
-            self.discovered_devices[device.entity].update_available()
-            if device.entity in self.devices:
-                device_ = self.devices[device.entity]
-                self.logger.info(f"Discovered device '{device_.name}' with entity '{device_.entity}>' in server '{device_.protocol_type}:{device_.protocol_client_name}'")
-                device_.current_temperature = device.current_temperature
-                device_.min_temperature = device.min_temperature
-                device_.max_temperature = device.max_temperature
-                device_.setpoint = device.setpoint
-                device_.reachable = device.reachable
-                device_.last_updated = device.last_updated
-                previous = device_.available
-                device_.update_available()
-                if previous!=device_.available:
-                    self.__on_device_availability_changed(device_)
-            else:
-                self.logger.info(f"Discovered device '{device.name}' with entity '{device.entity}' in server '{device.protocol_type}:{device.protocol_client_name}'")
-            # We need to notify devices consumers
-            self.device_interfaces.on_discovered_devices(self.discovered_devices)
-            self.remote_control.on_discovered_devices(self.discovered_devices)
+        availability_changed = False
+        with self.devices_lock:
+            if not device.entity in self.discovered_devices:
+                self.discovered_devices[device.entity] = device
+                self.discovered_devices[device.entity].update_available()
+                if device.entity in self.devices:
+                    device_ = self.devices[device.entity]
+                    self.logger.info(f"Discovered device {device_} in server '{device_.protocol_type}:{device_.protocol_client_name}'")
+                    device_.current_temperature = device.current_temperature
+                    device_.min_temperature = device.min_temperature
+                    device_.max_temperature = device.max_temperature
+                    device_.setpoint = device.setpoint
+                    device_.reachable = device.reachable
+                    device_.last_updated = device.last_updated
+                    previous = device_.available
+                    device_.update_available()
+                    availability_changed = previous!=device_.available
+                else:
+                    self.logger.info(f"Discovered device {device} in server '{device.protocol_type}:{device.protocol_client_name}'")
+        if availability_changed:
+            self.__on_device_availability_changed(device_)
+        # We need to notify devices consumers
+        self.device_interfaces.on_discovered_devices(self.discovered_devices)
+        self.remote_control.on_discovered_devices(self.discovered_devices)
 
-    def on_removed_device(self, device:Device):
-        self.logger.debug("on_removed_device('"+device.name+"')")
-        if device.entity in self.discovered_devices:
-            del self.discovered_devices[device.entity]
-            # We need to notify devices consumers
-            self.device_interfaces.on_discovered_devices(self.discovered_devices)
-            self.remote_control.on_discovered_devices(self.discovered_devices)
-            if device.entity in self.devices:
-                device_ = self.devices[device.entity]
-                self.logger.info("Device['"+device_.name+"'] removed from domotic server !")
-                device_.reachable = False
-                previous = device_.available
-                device_.update_available()
-                if previous != device_.available:
-                    self.__on_device_availability_changed(device_)
-            else:
-                self.logger.info("Device['"+device.name+"'] removed from domotic server !")
+    def on_removed_device_from_protocol_client(self, device:Device):
+        self.logger.debug(f"on_removed_device_from_protocol_client('{device}')")
+        availability_changed = False
+        with self.devices_lock:
+            if device.entity in self.discovered_devices:
+                del self.discovered_devices[device.entity]
+                # We need to notify devices consumers
+                self.device_interfaces.on_discovered_devices(self.discovered_devices)
+                self.remote_control.on_discovered_devices(self.discovered_devices)
+                if device.entity in self.devices:
+                    device_ = self.devices[device.entity]
+                    self.logger.info("Device['"+device_.name+"'] removed from domotic server !")
+                    device_.reachable = False
+                    previous = device_.available
+                    device_.update_available()
+                    availability_changed = previous!=device_.available
+                else:
+                    self.logger.info("Device['"+device.name+"'] removed from domotic server")
+        
+        if availability_changed:
+            self.__on_device_availability_changed(device_)
 
     # protocol_msg_params content depends on the protocol handler implementation
     def send_message_to_device(self, device:Device, protocol_msg_params:dict):
@@ -419,11 +448,12 @@ class Controller(
         if not err:
             self.remote_control.on_server_response(remote_name, context, 'success')
             devices = {}
-            for devname in device_names:
-                device:Device = self.__find_device_by_name(devname)
-                if device:
-                    devices[device.entity] = self.devices[device.entity]
-            self.devices = devices
+            with self.devices_lock:
+                for devname in device_names:
+                    device:Device = self.__find_device_by_name(devname)
+                    if device:
+                        devices[device.entity] = self.devices[device.entity]
+                self.devices = devices
             # We need to notify devices consumers
             self.device_interfaces.on_devices(self.devices)
             self.remote_control.on_devices(self.devices)
@@ -465,7 +495,8 @@ class Controller(
             device.name = name
             err = self.configuration.add_device(device.name, srventity, device.protocol_client_name, device.protocol_params)
             if not err:
-                self.devices[device.entity] = device
+                with self.devices_lock:
+                    self.devices[device.entity] = device
                 self.remote_control.on_server_response(remote_name, context, 'success')
                 # We need to notify devices consumers
                 self.device_interfaces.on_devices(self.devices)
@@ -492,8 +523,9 @@ class Controller(
             # => we take device parameters from new_device object
             new_device:Device = copy.deepcopy(new_device)
             new_device.name = name
-            self.devices[new_device.entity] = new_device
-            self.devices.pop(device.entity)
+            with self.devices_lock:
+                self.devices[new_device.entity] = new_device
+                self.devices.pop(device.entity)
             self.repeater.removeAllCommands(new_device.entity)
             self.remote_control.on_server_response(remote_name, context, 'success')
             # We need to notify devices consumers
@@ -514,7 +546,8 @@ class Controller(
             device:Device = self.__find_device_by_name(name)
             if device:
                 self.repeater.removeAllCommands(device.entity)
-                self.devices.pop(device.entity)
+                with self.devices_lock:
+                    self.devices.pop(device.entity)
             self.remote_control.on_server_response(remote_name, context, 'success')
             # We need to notify devices consumers
             self.device_interfaces.on_devices(self.devices)
@@ -663,17 +696,21 @@ class Controller(
     # return True if all clients used by devices are connected
     def __are_all_devices_connected(self):
         connected = []
-        for device in self.devices.values():
-            if not (device.protocol_client_name in connected):
-                if not self.protocols.is_connected(device.protocol_type, device.protocol_client_name):
+        protocol_clients:list = []
+        with self.devices_lock:
+            protocol_clients = [(device.protocol_client_name, device.protocol_type) for device in self.devices.values()]
+        for client_name, prot_type in protocol_clients:
+            if not (client_name in connected):
+                if not self.protocols.is_connected(prot_type, client_name):
                     return False
-                connected.append(device.protocol_client_name)
+                connected.append(client_name)
         return True
 
     def __find_device_by_name(self, name:str) -> Device|None:
-        for device in self.devices.values():
-            if device.name == name:
-                return device
+        with self.devices_lock:
+            for device in self.devices.values():
+                if device.name == name:
+                    return device
         return None
 
     def __on_device_availability_changed(self, device:Device):
@@ -691,7 +728,8 @@ class Controller(
 
     def __format_setpoints(self, setpoints: dict[str,tuple[float,bool]]):
         format:str = ''
-        for entity in setpoints:
-            devname = self.devices[entity].name if entity in self.devices else '???'
-            format += f"{', ' if format!='' else ''}'{entity}({devname})': ({setpoints[entity][0]}, isManual:{setpoints[entity][1]})"
+        with self.devices_lock:
+            for entity in setpoints:
+                devname = self.devices[entity].name if entity in self.devices else '???'
+                format += f"{', ' if format!='' else ''}'{entity}({devname})': ({setpoints[entity][0]}, isManual:{setpoints[entity][1]})"
         return format

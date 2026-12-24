@@ -1,5 +1,7 @@
 __author__ = "Jérôme Cuq"
 
+import copy
+
 import common
 import logging
 from device import *
@@ -34,24 +36,27 @@ class HADeviceInterface(DeviceInterfaceBase):
         self.logger:logging.Logger = logging.getLogger('hcs.hadev')
         self.protocol_type = HAProtocolHandler.get_protocol_type()
         self.callbacks: DeviceInterfaceCallbacks = callbacks
-        self.auto_discovered: dict[str, Device] = {}
+        self.__auto_discovered_pool: dict[str, Device] = {}
         # list of devices declared in configuration file
         # dictionary key is entity name
-        self.devices: dict[str, Device] = devices
+        self.devices: dict[str, Device] = copy.deepcopy(devices)
         # list of devices published by automation server
         # dictionary key is entity name
         self.discovered_devices: dict[str, Device] = {}
         self.auto_discovery: list[dict] = auto_discovery
         self.client_name:str = ''
         self.ha_api_wrapper:ha_api_wrapper.HAApiWrapper = None
+        self.HAAvailable:bool = True
 
     def start(self):
         global HAAvailable
+        self.HAAvailable = HAAvailable
+        self.__auto_discovered_pool = {}
         clients:list = self.callbacks.get_protocol_names_from_type(HAProtocolHandler.get_protocol_type())
         log_text = None
-        if HAAvailable:
+        if self.HAAvailable:
             if len(clients)==0:
-                HAAvailable = False
+                self.HAAvailable = False
                 log_text = f"Home Assistant API interface disabled ('{self.protocol_type}' protocol not present in configuration)"
             else:
                 self.client_name = clients[0]
@@ -73,7 +78,7 @@ class HADeviceInterface(DeviceInterfaceBase):
         pass
 
     def set_device_parameter(self, device: Device, param_name:str, param_value):
-        if HAAvailable:
+        if self.HAAvailable:
             if param_name == 'setpoint':
                 self.logger.info(f"[{device.protocol_client_name}]: Setting {param_name}"
                                 f" for device['{device.name}'] with value '{param_value}'")
@@ -85,10 +90,10 @@ class HADeviceInterface(DeviceInterfaceBase):
             self.logger.warning(f'Can not set {param_name} on device [{device.protocol_client_name}] : HA API is not available')
 
     def on_devices(self, devices: dict[str, Device]):
-        self.devices = devices
+        self.devices = copy.deepcopy(devices)
         
     def on_discovered_devices(self, devices: dict[str, Device]):
-        self.discovered_devices = devices
+        self.discovered_devices = copy.deepcopy(devices)
 
     def on_client_message(self, protocol_client_name: str, message):
         pass
@@ -110,7 +115,7 @@ class HADeviceInterface(DeviceInterfaceBase):
         pass
 
     def on_client_disconnect(self, protocol_client_name: str):
-        pass
+        self.__auto_discovered_pool = {}
 
     # END OF DeviceInterfaceBase implementation
 
@@ -133,16 +138,16 @@ class HADeviceInterface(DeviceInterfaceBase):
                 if item['protocol_name']==self.client_name:
                     # auto discovery is enabled
                     if new_state is None:
-                        if entity in self.auto_discovered:
-                            self.logger.debug(f"removed device from home assistant <{self.auto_discovered[entity]}>")
-                            self.callbacks.on_removed_device(device)
+                        if entity in self.__auto_discovered_pool:
+                            self.logger.debug(f"removed device from home assistant <{self.__auto_discovered_pool[entity]}>")
+                            self.callbacks.on_removed_device_from_protocol_client(copy.deepcopy(device))
                     else:
                         device: Device = None
-                        if not entity in self.auto_discovered:
+                        if not entity in self.__auto_discovered_pool:
                             device = Device('', entity, self.protocol_type, self.client_name, {})
-                            self.auto_discovered[entity] = device
+                            self.__auto_discovered_pool[entity] = device
                         else:
-                            device = self.auto_discovered[entity]
+                            device = self.__auto_discovered_pool[entity]
                         self.__on_device_data(device, new_state, False)
 
                         new_name:str = None
@@ -155,7 +160,7 @@ class HADeviceInterface(DeviceInterfaceBase):
                             if device.last_updated != DEVICE_DEFAULT_UPDATED_DATE and device.name != '':
                                 # we add this device only if we have a name and a last_updated date
                                 self.logger.debug(f"discovered device in home assistant <{device}>")
-                                self.callbacks.on_discovered_device(device)
+                                self.callbacks.on_discovered_device(copy.deepcopy(device))
         except Exception as exc:
             self.logger.error("HADeviceInterface.__on_climate_change() exception : "+str(exc))
 
@@ -169,12 +174,14 @@ class HADeviceInterface(DeviceInterfaceBase):
                 if notify2callback:
                     self.callbacks.on_device_last_updated(dev, ha_state.last_updated)
                 dev.last_updated = ha_state.last_updated
+                dev.update_available()
 
             reachable = HADeviceInterface.__str_2_device_reachable_state(ha_state.state)
             if reachable != dev.reachable:
                 if notify2callback:
                     self.callbacks.on_device_reachable(dev, reachable)
                 dev.reachable = reachable
+                dev.update_available()
             
             for key in ha_state.attributes:
                 match key:

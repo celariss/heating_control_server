@@ -51,6 +51,7 @@ class MQTTRemoteClient(RemoteClientBase):
         self.send_device_states_base_topic = params['send_device_states_base_topic']
         self.send_is_alive_topic = params['send_is_alive_topic']
 
+        self.is_alive:bool = False
         self.is_alive_period = common.toInt(params['is_alive_period'], self.logger, default=-1)
         if self.is_alive_period == -1:
             raise CfgError(ECfgError.BAD_VALUE, '/remote_control/protocol/params', 'is_alive_period', {'value': params['is_alive_period']}, self.logger)
@@ -77,61 +78,10 @@ class MQTTRemoteClient(RemoteClientBase):
     def on_devices(self, devices: dict[str, Device]):
         self.__on_devices(devices, False)
 
-    def __on_devices(self, devices: dict[str, Device], force_send:bool):
-        # Remove topic of devices that do not exist anymore
-        for deventity in self.devices:
-            if not deventity in devices:
-                mqttid:str = MQTTRemoteClient.__str2mqtt(self.devices[deventity].name)
-                self.__remove_device_topic(mqttid)
-        # must publish data for new devices (current temp & setpoint)
-        publish_list:list = []
-        for entity in devices:
-            if force_send or (not entity in self.devices):
-                publish_list.append(entity)
-        # publish devices list
-        self.devices = copy.copy(devices)
-        self.__publish_devices()
-        # and data for new ones
-        for entity in publish_list:
-            self.send_device_data(self.devices[entity])
-
     def on_discovered_devices(self, devices: dict[str, Device]):
         self.discovered_devices = devices
         self.__publish_discovered_devices()
-
-    def __str2mqtt(string: str):
-        return string.replace('+', '_').replace('#', '_').replace('$', '_')
-
-    def __publish_devices(self):
-        data_json = '['
-        i = 0
-        for device in self.devices.values():
-            entity:str = device.entity
-            mqttid:str = MQTTRemoteClient.__str2mqtt(device.name)
-            if i > 0:
-                data_json = data_json + ','
-            i += 1
-            data_json = data_json + '{"name": "' + device.name + \
-                '", "mqttid": "' + mqttid + '", "srventity":"' + entity + '"}'
-        data_json = data_json + ']'
-        self.__publish(data_json, self.send_devices_topic, 'send devices data', retain=True)
-        self.logger.debug(f"MQTTRemoteClient.__publish_devices( {data_json} )")
-
-    def __publish_discovered_devices(self):
-        self.logger.debug("MQTTRemoteClient.__publish_discovered_devices()")
-        data_json = '['
-        i = 0
-        for device in self.discovered_devices.values():
-            entity:str = device.entity
-            if i > 0:
-                data_json = data_json + ','
-            i += 1
-            data_json = data_json + '{"name": "' + device.name + \
-                '", "srventity":"' + entity + '"}'
-        data_json = data_json + ']'
-        self.__publish(data_json, self.send_entities_topic, 'send entities', retain=True)
-        self.logger.debug(data_json)
-
+    
     def on_client_connect(self):
         self.logger.debug("MQTTRemoteClient.on_client_connect()")
         
@@ -155,15 +105,8 @@ class MQTTRemoteClient(RemoteClientBase):
 
     def on_server_alive(self, is_alive: bool):
         #self.logger.debug('on_server_alive()')
-        topic = self.send_is_alive_topic
-        if is_alive:
-            data_json = json.dumps(
-            {"date": datetime.datetime.now().isoformat(),
-             "ver": self.server_version,
-             }, default=str)
-        else:
-            data_json = ''
-        self.__publish(data_json, topic, 'send is_alive', retain=True, qos=1)
+        self.is_alive = is_alive
+        self.__send_is_alive()
 
     def on_client_message(self, message):
         self.logger.debug(f"MQTTRemoteClient.on_client_message({message.payload})")
@@ -273,13 +216,6 @@ class MQTTRemoteClient(RemoteClientBase):
              }, default=str)
         self.logger.debug(f"MQTTRemoteClient.send_device_data({data_json})")
         self.__publish(data_json, topic, f"send device '{device.name}' data", retain=True, qos=1)
-
-    def __remove_device_topic(self, mqttid:str):
-        if self.__publish('', self.__get_device_states_topic(mqttid), f"remove topic '{mqttid}'", retain=True, qos=1):
-            self.logger.info("Removed old device topic : "+mqttid)
-
-    def __get_device_states_topic(self, mqttid:str) -> str:
-        return self.send_device_states_base_topic + '/' + mqttid
         
     def on_device_state(self, device:Device):
         self.send_device_data(device)
@@ -304,6 +240,78 @@ class MQTTRemoteClient(RemoteClientBase):
             data_json = json.dumps({'cmd':context, 'status': status}, default=str)
         self.__publish(data_json, topic, "send server response", retain=False, qos=1)
 
+
+    ### PRIVATE METHODS ###
+    
+    def __str2mqtt(string: str):
+        return string.replace('+', '_').replace('#', '_').replace('$', '_')
+
+    def __publish_devices(self):
+        data_json = '['
+        i = 0
+        for device in self.devices.values():
+            entity:str = device.entity
+            mqttid:str = MQTTRemoteClient.__str2mqtt(device.name)
+            if i > 0:
+                data_json = data_json + ','
+            i += 1
+            data_json = data_json + '{"name": "' + device.name + \
+                '", "mqttid": "' + mqttid + '", "srventity":"' + entity + '"}'
+        data_json = data_json + ']'
+        self.__publish(data_json, self.send_devices_topic, 'send devices data', retain=True)
+        self.logger.debug(f"MQTTRemoteClient.__publish_devices( {data_json} )")
+
+    def __publish_discovered_devices(self):
+        self.logger.debug("MQTTRemoteClient.__publish_discovered_devices()")
+        data_json = '['
+        i = 0
+        for device in self.discovered_devices.values():
+            entity:str = device.entity
+            if i > 0:
+                data_json = data_json + ','
+            i += 1
+            data_json = data_json + '{"name": "' + device.name + \
+                '", "srventity":"' + entity + '"}'
+        data_json = data_json + ']'
+        self.__publish(data_json, self.send_entities_topic, 'send entities', retain=True)
+        self.logger.debug(data_json)
+
+    def __on_devices(self, devices: dict[str, Device], force_send:bool):
+        # Remove topic of devices that do not exist anymore
+        for deventity in self.devices:
+            if not deventity in devices:
+                mqttid:str = MQTTRemoteClient.__str2mqtt(self.devices[deventity].name)
+                self.__remove_device_topic(mqttid)
+        # must publish data for new devices (current temp & setpoint)
+        publish_list:list = []
+        for entity in devices:
+            if force_send or (not entity in self.devices):
+                publish_list.append(entity)
+        # publish devices list
+        self.devices = copy.copy(devices)
+        self.__publish_devices()
+        # and data for new ones
+        for entity in publish_list:
+            self.send_device_data(self.devices[entity])
+
+    def __send_is_alive(self):
+        topic = self.send_is_alive_topic
+        if self.is_alive:
+            data_json = json.dumps(
+            {"date": datetime.datetime.now().isoformat(),
+             "ver": self.server_version,
+             }, default=str)
+        else:
+            data_json = ''
+        self.client.publish(data_json, topic, retain=True, qos=1)
+
+    def __remove_device_topic(self, mqttid:str):
+        if self.__publish('', self.__get_device_states_topic(mqttid), f"remove topic '{mqttid}'", retain=True, qos=1):
+            self.logger.info("Removed old device topic : "+mqttid)
+
+    def __get_device_states_topic(self, mqttid:str) -> str:
+        return self.send_device_states_base_topic + '/' + mqttid
+
     def __publish(self, data_json, topic, op_desc, retain=False, qos=1) -> bool:
         if self.client.is_connected():
             if self.client.publish(data_json, topic, retain=retain, qos=qos):
@@ -318,7 +326,7 @@ class MQTTRemoteClient(RemoteClientBase):
     def __is_alive_thread(self):
         self.logger.info('mqtt "server is alive" thread started')
         while self.is_alive_thread.wait(self.is_alive_period):
-            self.on_server_alive(True)
+            self.__send_is_alive()
         self.logger.info('mqtt "server is alive" thread has stopped')
 
     # Check that all keys in 'entries' are present in 'data'
