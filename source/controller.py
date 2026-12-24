@@ -493,6 +493,7 @@ class Controller(
             # => Same problem with method set_device_entity()
             device:Device = copy.deepcopy(self.discovered_devices[srventity])
             device.name = name
+            self.logger.info(f"New device : {device}")
             err = self.configuration.add_device(device.name, srventity, device.protocol_client_name, device.protocol_params)
             if not err:
                 with self.devices_lock:
@@ -503,7 +504,7 @@ class Controller(
                 self.remote_control.on_devices(self.devices)
         if err:
             self.remote_control.on_server_response(remote_name, context, 'failure', err.to_dict())
-            self.logger.error("Could not add new device with entity '"+srventity+"'")
+            self.logger.error("Could not add new device with entity '"+srventity+"': not in discovered devices")
 
     def set_device_entity(self, remote_name:str, name:str, new_srventity:str, context:any):
         self.logger.info("[from '"+remote_name+"'] Received device server entity change request for device '"+name+"' with new entity '"+new_srventity+"'")

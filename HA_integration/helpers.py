@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 import sys
 import os
 import shutil
@@ -388,6 +390,55 @@ def __yaml_find_param(yaml_data, parampath: str):
         if i == size-1:
             return (yaml_data, param)
         yaml_data = yaml_data[param]
+
+def json_set_param(
+    file_path: str | Path,
+    param_path: str | list[str | int],
+    value: any,
+    create_missing: bool = False,
+) -> None:
+    """Change a parameter value in a json file"""
+
+    path = Path(file_path)
+
+    # 1. JSON file reading
+    with path.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    # 2. parameter path splitting
+    keys = param_path.split(".") if isinstance(param_path, str) else list(param_path)
+    if not keys:
+        raise ValueError("parameter path can not be empty")
+
+    # 3. Navigate to the parameter's parent
+    current = data
+    for key in keys[:-1]:
+        if isinstance(current, list) and isinstance(key, int):
+            current = current[key]
+        elif isinstance(current, dict):
+            if key not in current:
+                if create_missing:
+                    current[key] = {}
+                else:
+                    raise KeyError(f"Could not find target parameter in JSON : '{key}'")
+            current = current[key]
+        else:
+            raise TypeError(f"Can not go down '{key}' (current type : {type(current).__name__})")
+
+    # 4. Set the new value
+    last_key = keys[-1]
+    if isinstance(current, list) and isinstance(last_key, int):
+        current[last_key] = value
+    elif isinstance(current, dict):
+        if not create_missing and last_key not in current:
+            raise KeyError(f"target parameter does not exist : '{last_key}'")
+        current[last_key] = value
+    else:
+        raise TypeError(f"Can not set '{last_key}' on an object of type {type(current).__name__}")
+
+    # 5. Write resulting JSON to file
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(data, f, indent=4, ensure_ascii=False)
 
 
 def to_float(element: any, error_prefix: str = '') -> float:

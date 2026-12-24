@@ -119,7 +119,7 @@ class HCSOptionsFlow(config_entries.OptionsFlow):
         schema = vol.Schema({
             vol.Required(
                 CONF_MQTT_RELAY,
-                default=options.get(CONF_MQTT_RELAY, True),
+                default=options.get(CONF_MQTT_RELAY, False),
             ): bool,
 
             vol.Required(

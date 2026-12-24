@@ -4,6 +4,7 @@
 #
 # NOTE: Please first install ruamel.yaml :
 #       `pip install ruamel.yaml`
+from pathlib import Path
 import argparse, sys, os
 from helpers import *
 
@@ -16,6 +17,8 @@ def install_server_to_ha(params:dict):
     ha_custom_components_folder = os.path.join(config_folder,'custom_components')
     ha_server_addon_folder = os.path.join(ha_custom_components_folder, 'heating_control_srv')
     ha_server_source_folder = os.path.join(ha_server_addon_folder,'heating_control_server')
+    local_ha_integration_folder = Path(__file__).resolve().parent
+    local_src_folder = os.path.join(Path(local_ha_integration_folder).resolve().parent, 'source')
 
     ###################################################################
     # PREREQUISITES
@@ -25,7 +28,16 @@ def install_server_to_ha(params:dict):
     if (not os.path.exists(config_folder)) or \
        (not os.path.exists(ha_config_file)):
        log_error("Folder <"+config_folder+"> is not the shared config folder of Home Assistant")
-    
+
+    ###################################################################
+    # Update version in integration manifest
+    ###################################################################
+    local_srv_version = get_python_global(os.path.join(local_src_folder, 'controller.py'), 'VERSION')
+    local_manifest_path = os.path.join(os.path.join(os.path.join(local_ha_integration_folder,'custom_components'),'heating_control_srv'),'manifest.json')
+    log("Server version to install is "+local_srv_version)
+    json_set_param(local_manifest_path, 'version', local_srv_version)
+    log("manifest.json file updated (component version)")
+
     ###################################################################
     # SERVER CONFIGURATION FILE
     ###################################################################

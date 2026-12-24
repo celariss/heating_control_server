@@ -1,12 +1,16 @@
 {
-  "domain": "heating_control_srv",
-  "name": "Heating Control Server",
-  "config_flow": true,
-  "documentation": "https://github.com/celariss/heating_control_server",
-  "dependencies": [],
-  "codeowners": ["@celariss"],
-  "requirements": [],
-  "iot_class": "local_polling",
-  "version": "1.4.5",
-  "loggers": ["heating_ctrl"]
+    "domain": "heating_control_srv",
+    "name": "Heating Control Server",
+    "config_flow": true,
+    "documentation": "https://github.com/celariss/heating_control_server",
+    "dependencies": [],
+    "codeowners": [
+        "@celariss"
+    ],
+    "requirements": [],
+    "iot_class": "local_polling",
+    "version": "1.4.5",
+    "loggers": [
+        "heating_ctrl"
+    ]
 }
