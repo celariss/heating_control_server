@@ -1,6 +1,6 @@
 __author__      = "Jérôme Cuq"
 
-VERSION = '1.4.5'
+VERSION = '1.4.6'
 
 ## Standalone boilerplate before relative imports 
 # For relative imports to work in Python 3.6
@@ -493,7 +493,7 @@ class Controller(
             # => Same problem with method set_device_entity()
             device:Device = copy.deepcopy(self.discovered_devices[srventity])
             device.name = name
-            self.logger.info(f"New device : {device}")
+            self.logger.debug(f"New device : {device.to_string()}")
             err = self.configuration.add_device(device.name, srventity, device.protocol_client_name, device.protocol_params)
             if not err:
                 with self.devices_lock:

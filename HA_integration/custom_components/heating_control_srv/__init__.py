@@ -71,8 +71,9 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
 
     _LOGGER.info("Loading %s custom component entry",DOMAIN)
 
-    # Getting options
-    mqtt_relay = config_entry.options.get(CONF_MQTT_RELAY, True)
+    # Getting options (default values must match those in config_flow.py since HA 
+    # does not set them after entry creation until the user goes to parameters screen...)
+    mqtt_relay = config_entry.options.get(CONF_MQTT_RELAY, False)
     server_enabled = config_entry.options.get(CONF_SERVER_ENABLED, True)
 
     runtime_data:HeatingControlRuntimeData = HeatingControlRuntimeData()

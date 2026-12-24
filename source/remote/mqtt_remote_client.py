@@ -56,7 +56,7 @@ class MQTTRemoteClient(RemoteClientBase):
         if self.is_alive_period == -1:
             raise CfgError(ECfgError.BAD_VALUE, '/remote_control/protocol/params', 'is_alive_period', {'value': params['is_alive_period']}, self.logger)
         self.is_alive_thread: ThreadBase = ThreadBase()
-        self.devices = copy.copy(devices)
+        self.devices = copy.deepcopy(devices)
 
     def start(self):
         self.is_alive_thread.start(self.__is_alive_thread)
@@ -279,18 +279,19 @@ class MQTTRemoteClient(RemoteClientBase):
     def __on_devices(self, devices: dict[str, Device], force_send:bool):
         # Remove topic of devices that do not exist anymore
         for deventity in self.devices:
-            if not deventity in devices:
+            if deventity not in devices or self.devices[deventity].name != devices[deventity].name:
                 mqttid:str = MQTTRemoteClient.__str2mqtt(self.devices[deventity].name)
                 self.__remove_device_topic(mqttid)
         # must publish data for new devices (current temp & setpoint)
         publish_list:list = []
         for entity in devices:
-            if force_send or (not entity in self.devices):
+            if force_send or entity not in self.devices or self.devices[entity].name != devices[entity].name:
                 publish_list.append(entity)
         # publish devices list
-        self.devices = copy.copy(devices)
+        self.devices = copy.deepcopy(devices)
         self.__publish_devices()
         # and data for new ones
+        self.logger.info(f"Publishing changed devices to remote clients : [{', '.join([f"{self.devices[entity].name}" for entity in publish_list])}]" )
         for entity in publish_list:
             self.send_device_data(self.devices[entity])
 
