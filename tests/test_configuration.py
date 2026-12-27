@@ -108,17 +108,27 @@ class TestConfiguration:
         assert 'reference' in err.params
         assert err.params['reference'] == 'NewDev'
 
-    def test_change_device_entity_error(self, caplog):
+    def test_change_device_entity(self, caplog):
         config:Configuration = Configuration(config_path, 'good_', auto_save=False)
-        err:CfgError = config.change_device_entity('Dev1', 'valve_2', {})
+        err:CfgError = config.change_device_entity('Dev1', 'valve_2', 'mqtt_1', {})
         assert err.id == ECfgError.DUPLICATE_UNIQUE_KEY
         assert 'key' in err.params
         assert err.params['key'] == 'valve_2'
 
-        err = config.change_device_entity('NewDev', 'entity', {})
+        err = config.change_device_entity('NewDev', 'entity', 'mqtt_1', {})
         assert err.id == ECfgError.BAD_REFERENCE
         assert 'reference' in err.params
         assert err.params['reference'] == 'NewDev'
+
+        err = config.change_device_entity('Dev1', 'entity', 'mqtt_3', {})
+        assert err.id == ECfgError.BAD_REFERENCE
+        assert 'reference' in err.params
+        assert err.params['reference'] == 'mqtt_3'
+
+        config = Configuration(config_path, 'multi2_', auto_save=False)
+        err:CfgError = config.change_device_entity('Dev1', 'ha_api_1.myentity_1', 'ha_api_1', {})
+        assert err is None
+        assert config.get_device('Dev1')['protocol']['name'] == 'ha_api_1'
 
     def test_delete_device_error(self, caplog):
             config:Configuration = Configuration(config_path, 'good_', auto_save=False)

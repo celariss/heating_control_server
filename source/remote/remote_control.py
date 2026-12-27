@@ -51,7 +51,10 @@ class RemoteControl:
     def stop(self):
         self.on_server_alive(False)
         for remote in self.remotes.values():
-            remote.stop()
+            try:
+                remote.stop()
+            except Exception as exc:
+                self.logger.error(f"exception occured when stoppping {remote.get_name()} remote client interface : {exc}")
 
     ### return list of all remotes that use the connection client 'client_name'
     def get_remotes_by_client_name(self, client_name:str) -> list[RemoteClientBase]:

@@ -47,14 +47,14 @@ class FakeMQTTClient:
             return instances[idx]
         return None
 
-    def send_remote_client_fake_message(cmdname:str, params:dict, topic:str, instance=None):
+    def send_remote_client_fake_message(cmdname:str, params:dict, topic:str, remote_mqtt_instance=None):
         msg = '{ "command": "'+cmdname+'", "params": '+json.dumps(params, default=str)+' }'
-        FakeMQTTClient.send_fake_message_raw(msg, topic, instance=instance)
+        FakeMQTTClient.send_fake_message_raw(msg, topic, mqtt_instance=remote_mqtt_instance)
 
-    def send_fake_message_raw(msg:str, topic:str, encode:bool=True, instance=None):
-        if not instance:
-            instance = FakeMQTTClient.instance
-        if instance.on_message:
+    def send_fake_message_raw(msg:str, topic:str, encode:bool=True, mqtt_instance=None):
+        if not mqtt_instance:
+            mqtt_instance = FakeMQTTClient.instance
+        if mqtt_instance.on_message:
             message:mqtt.MQTTMessage = mqtt.MQTTMessage()
             if encode:
                 message.payload = msg.encode("utf-8")
@@ -62,7 +62,7 @@ class FakeMQTTClient:
             else:
                 message.payload = msg
                 message.topic = topic
-            instance.on_message(instance, instance.userdata, message)
+            mqtt_instance.on_message(mqtt_instance, mqtt_instance.userdata, message)
 
     # instance members
     def __init__(self, clientid, broker, port, user, pwd, transport = "websockets", userdata = None, clean_session=True, ssl = True):
@@ -118,9 +118,15 @@ class FakeMQTTClient:
         pass
 
     def publish(self, data, topic:str, retain:bool=False, qos=1) -> bool:
-        self.published_messages[topic] = data
-        try:
-            self.published_messages_json[topic] = json.loads(data)
-        except:
-            self.published_messages_json[topic] = None
+        if data != '':
+            self.published_messages[topic] = data
+            try:
+                self.published_messages_json[topic] = json.loads(data)
+                return True
+            except:
+                pass
+        if topic in self.published_messages_json:
+            self.published_messages_json.pop(topic)
+        if topic in self.published_messages:
+            self.published_messages.pop(topic)
         return True

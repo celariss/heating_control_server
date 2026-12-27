@@ -1,5 +1,6 @@
 version: 8 # version of the file format, do not edit
 
+# All setting values in next section are optionals : indicated values are default values
 settings:
   controller:
     # delay before declaring a device as lost (delay after having received the last "last updated" message) 
@@ -14,11 +15,11 @@ settings:
     # delay, after program has started, before the scheduler is initiated
     # min value : 1
     init_delay_sec: 20
-  # (OPTIONAL) detect any new device published on the MQTT broker and
-  # add it to the "devices" section of the configuration file
+  # "auto_discovery" (OPTIONAL) : detect any new device published on the domotic server side and
+  #   add it to the "devices" section of the configuration file
   auto_discovery:
     # one protocol entry for each connexion with a domotic server
-  - protocol_name: mqtt_ha
+  - protocol_name: mqtt_ha # must match a protocol instance declared in "protocols" section
     # a device topic is as follow : [device_base_topic]/entity_name/[parameter]
     # with device_base_topic : base topic on which all thermostat devices are published
     device_base_topic: homeassistant/climate
@@ -32,9 +33,13 @@ settings:
     on_last_updated_subtopic: last_updated # payload : datetime value in ISO 8601 format
     set_setpoint_subtopic: new_setpoint # payload : double value
 
+# Each protocol instance declared here after may be referenced :
+# - in the "devices" section to define the protocol instance used by each device
+# - in the "remote_control" section to define the protocol instance used by each remote client
+# NOTE : only MQTT and Home assistant local PI are supported so far
 protocols:
-  mqtt:
-  - name:   "mqtt_ha"
+  mqtt: # (optional) declare here all mqtt brokers to connect to
+  - name:   "mqtt_ha"       #<-- put the choosen name for this instance
     user:   "mqtt"          #<-- put your mqtt user name here
     pwd:    "mypasswd"      #<-- put your mqtt password here
     broker: "127.0.0.1"     #<-- put your HA instance hostname or IP address here
@@ -42,6 +47,10 @@ protocols:
     ssl:    false           #<-- false for a local or unsecure port, true for an SSL secured port
     clean_session: true
     on_ha_status_topic: homeassistant/status
+  - name : ...
+    ...
+  home_assistant: # (optional) if the heating server runs inside home assistant, then you can declare one (AND ONLY ONE) instance below
+  - name: "ha_api" #<-- put the choosen name for the HA api instance
 
 # "devices" section : will be filled by the server if auto_discovery is enabled in settings section
 devices:

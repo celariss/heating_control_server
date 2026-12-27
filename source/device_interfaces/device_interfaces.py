@@ -53,15 +53,24 @@ class DeviceInterfaces:
         self.logger.info(f"Initializing protocol <{HA}> : {len(prot_devices)} devices out of {len(devices)}")
         self.interfaces[HA] = HADeviceInterface(prot_devices, prot_auto_discovery, callbacks)
 
-    def start(self):
+    def start(self) -> bool:
         self.logger.info("starting device interfaces")
-        for item in self.interfaces.values():
-            item.start()
+        res = True
+        for protocol in self.interfaces:
+            try:
+                self.interfaces[protocol].start()
+            except Exception as exc:
+                self.logger.error(f"exception occured when starting {protocol} device interface: {exc}")
+                res = False
+        return res
 
     def stop(self):
         self.logger.info("stopping device interfaces")
-        for item in self.interfaces.values():
-            item.stop()
+        for protocol in self.interfaces:
+            try:
+                self.interfaces[protocol].stop()
+            except Exception as exc:
+                self.logger.error(f"exception occured when stoppping {protocol} device interface: {exc}")
 
     def on_client_connect(self, protocol_type: str, protocol_client_name: str):
         self.interfaces[protocol_type].on_client_connect(protocol_client_name)

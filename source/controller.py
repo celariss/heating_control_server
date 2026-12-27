@@ -60,11 +60,12 @@ class Controller(
         self.logging_wrapper:LoggingWrapper = LoggingWrapper()
         self.devices_lock: threading.RLock = threading.RLock()
 
-    def start(self, parameters:dict = {}):
+    def start(self, parameters:dict = {}) -> bool:
         """
             arguments may contain :
-            - "hass_instance" : (type HomeAssistant)
-            - "config_entry" : (type ConfigEntry)
+            - For HADeviceInterface :
+                - "hass_instance" : (type HomeAssistant)
+                - "config_entry" : (type ConfigEntry)
             :raises CfgError: in case of any error in parameters from configuration file
         """
 
@@ -103,7 +104,9 @@ class Controller(
         self.remote_control = RemoteControl(config_remote, self.devices, self.discovered_devices, VERSION, self)
         self.remote_control.start()
 
-        self.device_interfaces.start()
+        if not self.device_interfaces.start():
+            self.stop()
+            return
 
         config_scheduler = self.configuration.get_scheduler()
         self.scheduler = Scheduler(config_scheduler,
@@ -111,7 +114,9 @@ class Controller(
                                 self.configuration.get_scheduler_init_delai(),
                                 self.configuration.get_scheduler_manual_mode_reset_event())
         
-        self.protocols.connect()
+        if not self.protocols.connect():
+            self.stop()
+            return
 
         self.lost_devices_detector_thread.start(self.__lost_devices_detector_thread)
 
@@ -517,7 +522,7 @@ class Controller(
             err = CfgError(ECfgError.BAD_REFERENCE, '/entities', None, {'reference':new_srventity}, self.logger)
         else:
             new_device = self.discovered_devices[new_srventity]
-            err = self.configuration.change_device_entity(device.name, new_srventity, new_device.protocol_params)
+            err = self.configuration.change_device_entity(device.name, new_srventity, new_device.protocol_client_name, new_device.protocol_params)
         
         if not err:
             # Changing entity means changing all device parameters but name
@@ -525,8 +530,10 @@ class Controller(
             new_device:Device = copy.deepcopy(new_device)
             new_device.name = name
             with self.devices_lock:
-                self.devices[new_device.entity] = new_device
-                self.devices.pop(device.entity)
+                self.devices = {
+                    (new_device.entity if k == device.entity else k): (new_device if k == device.entity else v)
+                    for k, v in self.devices.items()
+                }
             self.repeater.removeAllCommands(new_device.entity)
             self.remote_control.on_server_response(remote_name, context, 'success')
             # We need to notify devices consumers

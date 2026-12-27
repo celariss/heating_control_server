@@ -7,10 +7,17 @@ from collections.abc import Callable, Coroutine
 from functools import partial
 from typing import Any
 
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, async_get_hass, callback
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.event import async_track_state_change_filtered, TrackStates
-from homeassistant.helpers.start import async_at_started
+class HAApiImport:
+    HAFilesAvailable:bool = True
+
+try:
+    from homeassistant.core import Event, EventStateChangedData, HomeAssistant, async_get_hass, callback
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.helpers.event import async_track_state_change_filtered, TrackStates
+    from homeassistant.helpers.start import async_at_started
+except ModuleNotFoundError:
+    HAApiImport.HAFilesAvailable = False
+
 
 class HAHelpers:
     async def call_sync_func_outside_ha(
@@ -89,8 +96,8 @@ class HAHelpers:
 
 
 class HAApiWrapper:
-    """ This class accesses HomeAssistant instance using the global variable 'hass_instance'
-        So defining the variable is a prerequisite """
+    """ This class makes a bridge between Home Assistant API and HADeviceInterface """
+    
     def __init__(self, hass_instance:HomeAssistant, config_entry:ConfigEntry, logger:logging.Logger, on_climate_change_async:function, on_ha_started_async:function = None, start_delai_sec:float = 0):
         self.logger:logging.Logger = logger
         self.on_climate_change_async = on_climate_change_async
@@ -108,7 +115,7 @@ class HAApiWrapper:
         if self.hass:
             HAHelpers.call_async_func_in_ha(self.hass, self.__send_setpoint, ha_entity, value)
 
-    @callback
+    #@callback
     def __start(self):
         if self.config_entry:
             self.logger.info('Connexion to Home Assistant API : SUCCESS')

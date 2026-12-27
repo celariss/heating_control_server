@@ -2,7 +2,10 @@ import json
 import logging
 from os import path
 from time import sleep
+from device_interfaces.ha_device_interface import *
 from device_interfaces.mqtt_device_interface import MQTTDeviceInterface
+from protocols.ha_api_wrapper import HAApiWrapper, HAApiImport
+from tests.fake_ha_api_wrapper import FakeHAApiWrapper
 from tests.helpers import *
 
 from controller import Controller
@@ -20,13 +23,16 @@ class TestServer:
         # removing config file created by the server
         remove_file(self.config_file)
     
-    def __start_env(self, config_file_prefix:str='global_'):
+    def __start_env(self, config_file_prefix:str='global_', fake_ha_api:bool=False):
         self.config_file = path.join(config_path,config_file_prefix+'configuration.yaml')
         # removing config file to come back to default config file
         remove_file(self.config_file)
         FakeMQTTClient.reset_statics()
         FakeMQTTClient.replace_methods(mqttclient.MQTTClient)
         self.controller = Controller(config_path, config_file_prefix)
+        if fake_ha_api:
+            HAApiImport.HAFilesAvailable = True
+            replace_methods(HAApiWrapper, FakeHAApiWrapper)
         self.controller.start()
 
     def __after_start_check(self, clients_nb=1, remote_client_idx=0):
@@ -134,7 +140,7 @@ class TestServer:
         self.__start_env()
         self.__after_start_check()
 
-        TSHelpers.create_device('device#1', 'mqtt_ha.test-dev-entity#1', True, False, caplog)
+        TSHelpers.mqtt_create_device('device#1', 'mqtt_ha.test-dev-entity#1', True, False, caplog = caplog)
 
         cmdlist = [("set_setpoint", {"device_name":"device#1", "setpoint":""}),
                    ("set_devices_order", ""),
@@ -169,7 +175,7 @@ class TestServer:
         self.__start_env()
         self.__after_start_check()
 
-        TSHelpers.create_device('device#1', 'mqtt_ha.test-dev-entity#1', True, False, caplog)
+        TSHelpers.mqtt_create_device('device#1', 'mqtt_ha.test-dev-entity#1', True, False, caplog=caplog)
 
         cmdlist = [("set_setpoint", {"device_name":"", "setpoint":10.0}),
                    ("set_devices_order", ["dev"]),
@@ -208,7 +214,7 @@ class TestServer:
         self.__start_env()
         self.__after_start_check()
 
-        TSHelpers.create_device('device#1', 'mqtt_ha.test-dev-entity#1', True, False, caplog)
+        TSHelpers.mqtt_create_device('device#1', 'mqtt_ha.test-dev-entity#1', True, False, caplog=caplog)
 
         cmdlist = [("set_device_name", {"old_name":"device#1", "new_name":"device#2"}),
                    ("add_device", {"name":"device#1", "srventity":"mqtt_ha.test-dev-entity#1"}),
@@ -237,7 +243,7 @@ class TestServer:
         self.__after_start_check()
 
         # We check that the device exists
-        assert TSHelpers.find_device("device#2")
+        assert TSHelpers.mqtt_find_published_device("device#2")
 
         cmdname = "set_setpoint"
         params = {"device_name": "device#2", "setpoint":20.0}
@@ -300,7 +306,7 @@ class TestServer:
         self.__after_start_check()
 
         # We check the number of references to device#1
-        count = TSHelpers.count_dev_references("device#1")
+        count = TSHelpers.mqtt_count_published_dev_references("device#1")
         assert count > 1
 
         cmdname = "set_device_name"
@@ -313,11 +319,15 @@ class TestServer:
 
         # We check that the device has been actually renamed
         # 1) There is no occurence of device#1 left anywhere in configuration
-        assert TSHelpers.count_dev_references("device#1") == 0
+        assert TSHelpers.mqtt_count_published_dev_references("device#1") == 0
         # 2) The new device name exists
-        assert TSHelpers.find_device("my_device")
+        assert TSHelpers.mqtt_find_published_device("my_device")
         # 2) Every device reference has been renamed
-        assert TSHelpers.count_dev_references("my_device") == count
+        assert TSHelpers.mqtt_count_published_dev_references("my_device") == count
+        device_states:dict = TSHelpers.mqtt_get_published_device_states()
+        # We check that the device states published by the server are consistent with the devices list published (on_devices topic)
+        TSHelpers.mqtt_check_devices_consistency()
+        assert cmp_list(device_states.keys(), ["my_device", "device_2", "device_3"])
 
         self.__stop_env()
 
@@ -325,30 +335,89 @@ class TestServer:
         caplog.set_level(logging.INFO)
         self.__start_env()
         self.__after_start_check()
-        TSHelpers.create_device("my_device", "mqtt_ha.my_entity", True, True, caplog)
+        # Check that we can add a new entity on domotic server side then create a device with it
+        TSHelpers.mqtt_create_device("my_device", "mqtt_ha.my_entity", True, True, True, caplog=caplog)
+        # Now check that we can add a new entity with same name as the previous one, and create a device with a new name with it
+        TSHelpers.mqtt_create_device("my_device", "mqtt_ha.my_entity2", True, False, True, caplog=caplog)
+        TSHelpers.mqtt_create_device("my_device2", "mqtt_ha.my_entity2", False, True, True, caplog=caplog)
+        TSHelpers.mqtt_check_devices_consistency()
         self.__stop_env()
 
     def test_set_device_entity(self, test_cleanup, caplog):
         caplog.set_level(logging.INFO)
-        self.__start_env()
-        self.__after_start_check()
+        self.__start_env("multi2_", fake_ha_api=True)
+        self.__after_start_check(clients_nb=3)
+        client_remote:FakeMQTTClient = FakeMQTTClient.get_instance_by_idx(0)
 
-        # publishing a new device entity
-        TSHelpers.create_device("my_device", "mqtt_ha.my_entity", True, False, caplog)
+        devices:list = [dev.name for dev in self.controller.devices.values()]
 
+        # check that "set_device_entity" command fails when target entity does not exist
         cmdname = "set_device_entity"
-        params = {"name": "device#1", "new_srventity": "mqtt_ha.my_entity"}
-        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic)
-        assert remote_response_topic in FakeMQTTClient.instance.published_messages
-        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
-        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        params = {"name": "Dev1", "new_srventity": "mqtt_1.my_entity"}
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, client_remote)
+        assert remote_response_topic in client_remote.published_messages
+        assert '"status": "failure"' in client_remote.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in client_remote.published_messages[remote_response_topic]
+        assert '"id": "BAD_REFERENCE"' in client_remote.published_messages[remote_response_topic]
+
+        # publishing a new device entity so that the "set_device_entity" command is good
+        TSHelpers.mqtt_create_device("Dev", "mqtt_1.my_entity", True, False, target_mqtt_instance=FakeMQTTClient.get_instance_by_idx(1), caplog=caplog)
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, client_remote)
+        assert remote_response_topic in client_remote.published_messages
+        assert '"status": "success"' in client_remote.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in client_remote.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
         # Checking 
-        device = TSHelpers.find_device("device#1")
+        TSHelpers.mqtt_check_devices_consistency(remote_mqtt_instance=client_remote)
+        device = TSHelpers.mqtt_find_published_device("Dev1", remote_mqtt_instance=client_remote)
         assert isinstance(device, dict)
-        assert device['srventity'] == "mqtt_ha.my_entity"
+        assert device['srventity'] == "mqtt_1.my_entity"
+        # check that devices order is the same
+        new_devices:list = [dev.name for dev in self.controller.devices.values()]
+        assert devices == new_devices
+
+        # Now we check that we can change a device entity from one domotic server to another in the same mqtt protocol
+        TSHelpers.mqtt_create_device("Dev", "mqtt_2.my_entity_2", True, False, target_mqtt_instance=FakeMQTTClient.get_instance_by_idx(2), caplog=caplog)
+        params = {"name": "Dev1", "new_srventity": "mqtt_2.my_entity_2"}
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, client_remote)
+        assert remote_response_topic in client_remote.published_messages
+        assert '"status": "success"' in client_remote.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in client_remote.published_messages[remote_response_topic]
+        assert "mqtt_2.my_entity_2" in self.controller.devices
+
+         # Checking 
+        TSHelpers.mqtt_check_devices_consistency(remote_mqtt_instance=client_remote)
+        device = TSHelpers.mqtt_find_published_device("Dev1", remote_mqtt_instance=client_remote)
+        assert isinstance(device, dict)
+        assert device['srventity'] == "mqtt_2.my_entity_2"
+        device = self.controller.devices["mqtt_2.my_entity_2"]
+        assert device.protocol_client_name == 'mqtt_2' and device.protocol_type == MQTT_PROTOCOL_TYPE
+        # check that devices order is the same
+        new_devices:list = [dev.name for dev in self.controller.devices.values()]
+        assert devices == new_devices
+
+        # At last we check that we can change a device entity from one domotic server to another in a DIFFERENT protocol (MQTT -> HA)
+        #TSHelpers.mqtt_create_device("Dev", "ha_api_1.my_entity_1", True, False, target_mqtt_instance=FakeMQTTClient.get_instance_by_idx(3), caplog=caplog)
+        TSHelpers.haapi_publish_new_entity("ha_api_1.my_entity_1", "Dev")
+        params = {"name": "Dev1", "new_srventity": "ha_api_1.my_entity_1"}
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, client_remote)
+        assert remote_response_topic in client_remote.published_messages
+        assert '"status": "success"' in client_remote.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in client_remote.published_messages[remote_response_topic]
+
+         # Checking 
+        TSHelpers.mqtt_check_devices_consistency(remote_mqtt_instance=client_remote)
+        device = TSHelpers.mqtt_find_published_device("Dev1", remote_mqtt_instance=client_remote)
+        assert isinstance(device, dict)
+        assert device['srventity'] == "ha_api_1.my_entity_1"
+        device = self.controller.devices["ha_api_1.my_entity_1"]
+        assert device.protocol_client_name == 'ha_api_1' and device.protocol_type == HAAPI_PROTOCOL_TYPE
+        # check that devices order is the same
+        new_devices:list = [dev.name for dev in self.controller.devices.values()]
+        assert devices == new_devices
         
+        check_no_error(caplog, True)
         self.__stop_env()
     
     def test_server_delete_device(self, test_cleanup, caplog):
@@ -357,8 +426,8 @@ class TestServer:
         self.__after_start_check()
 
         # We check that the devices exist
-        assert TSHelpers.find_device("device#1")
-        assert TSHelpers.find_device("device#2")
+        assert TSHelpers.mqtt_find_published_device("device#1")
+        assert TSHelpers.mqtt_find_published_device("device#2")
 
         # We try to delete a device that is referenced in scheduler
         cmdname = "delete_device"
@@ -381,7 +450,7 @@ class TestServer:
         check_no_error(caplog, True)
 
         # We check that the device has been actually deleted
-        assert TSHelpers.find_device("device#2") == None
+        assert TSHelpers.mqtt_find_published_device("device#2") == None
 
         self.__stop_env()
         
@@ -390,7 +459,7 @@ class TestServer:
         self.__start_env()
         self.__after_start_check()
         
-        TSHelpers.change_active_schedule("schedule#2", caplog)
+        TSHelpers.mqtt_change_active_schedule("schedule#2", caplog)
 
         cmdname = "delete_schedule"
         params = {"schedule_name": "schedule#2"}
@@ -398,7 +467,7 @@ class TestServer:
         assert remote_response_topic in FakeMQTTClient.instance.published_messages
         assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
 
-        TSHelpers.change_active_schedule("", caplog)
+        TSHelpers.mqtt_change_active_schedule("", caplog)
 
         self.__stop_env()
 
@@ -408,7 +477,7 @@ class TestServer:
         self.__after_start_check()
         
         # We change the active schedule
-        TSHelpers.change_active_schedule("schedule#2", caplog)
+        TSHelpers.mqtt_change_active_schedule("schedule#2", caplog)
 
         # Trying to delete the schedule#1
         cmdname = "delete_schedule"
@@ -430,9 +499,9 @@ class TestServer:
         check_no_error(caplog, True)
 
         # We check that schedule#2 has been deleted
-        assert TSHelpers.find_schedule("schedule#2") == None
+        assert TSHelpers.mqtt_find_published_schedule("schedule#2") == None
         # We check that there is no active schedule anymore
-        assert TSHelpers.get_active_schedule_name() == None
+        assert TSHelpers.mqtt_get_published_active_schedule_name() == None
 
         self.__stop_env()
 
@@ -442,7 +511,7 @@ class TestServer:
         self.__after_start_check()
 
         # We change the active schedule
-        TSHelpers.change_active_schedule("schedule#1", caplog)
+        TSHelpers.mqtt_change_active_schedule("schedule#1", caplog)
 
         # Now we rename the schedule#1
         cmdname = "set_schedule_name"
@@ -457,10 +526,10 @@ class TestServer:
         # - the schedule has been renamed
         # - the active schedule has been renamed
         # - the schedule#2 parent has been renamed
-        assert TSHelpers.find_schedule("schedule#1") == None
-        assert TSHelpers.find_schedule("my_schedule")
-        assert TSHelpers.get_active_schedule_name() == "my_schedule"
-        schedule2 = TSHelpers.find_schedule("schedule#2")
+        assert TSHelpers.mqtt_find_published_schedule("schedule#1") == None
+        assert TSHelpers.mqtt_find_published_schedule("my_schedule")
+        assert TSHelpers.mqtt_get_published_active_schedule_name() == "my_schedule"
+        schedule2 = TSHelpers.mqtt_find_published_schedule("schedule#2")
         assert schedule2 and 'parent_schedule' in schedule2 and schedule2['parent_schedule']=="my_schedule"
 
         self.__stop_env()
@@ -480,7 +549,7 @@ class TestServer:
         caplog.records.clear()
 
         # We change the active schedule
-        TSHelpers.change_active_schedule("schedule#1", caplog)
+        TSHelpers.mqtt_change_active_schedule("schedule#1", caplog)
 
         # Then we rename the schedule#1
         cmdname = "set_schedule_properties"
@@ -495,10 +564,10 @@ class TestServer:
         # - the schedule has been renamed
         # - the active schedule has been renamed
         # - the schedule#2 parent has been renamed
-        assert TSHelpers.find_schedule("schedule#1") == None
-        assert TSHelpers.find_schedule("my_schedule")
-        assert TSHelpers.get_active_schedule_name() == "my_schedule"
-        schedule2 = TSHelpers.find_schedule("schedule#2")
+        assert TSHelpers.mqtt_find_published_schedule("schedule#1") == None
+        assert TSHelpers.mqtt_find_published_schedule("my_schedule")
+        assert TSHelpers.mqtt_get_published_active_schedule_name() == "my_schedule"
+        schedule2 = TSHelpers.mqtt_find_published_schedule("schedule#2")
         assert schedule2 and 'parent_schedule' in schedule2 and schedule2['parent_schedule']=="my_schedule"
 
         # Now we change the parent of schedule#3
@@ -510,7 +579,7 @@ class TestServer:
         assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
-        schedule3 = TSHelpers.find_schedule("schedule#3")
+        schedule3 = TSHelpers.mqtt_find_published_schedule("schedule#3")
         assert schedule3 and 'parent_schedule' in schedule3 and schedule3['parent_schedule']=="schedule#2"
 
         self.__stop_env()
@@ -520,7 +589,7 @@ class TestServer:
         self.__start_env()
         self.__after_start_check()
 
-        schedule3 = TSHelpers.find_schedule("schedule#3")
+        schedule3 = TSHelpers.mqtt_find_published_schedule("schedule#3")
         assert schedule3
         schedule3['parent_schedule'] = 'schedule#2'
 
@@ -532,7 +601,7 @@ class TestServer:
         assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
-        schedule3 = TSHelpers.find_schedule("schedule#3")
+        schedule3 = TSHelpers.mqtt_find_published_schedule("schedule#3")
         assert schedule3
         assert schedule3['parent_schedule'] == 'schedule#2'
 
@@ -545,7 +614,7 @@ class TestServer:
         assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
-        schedule4 = TSHelpers.find_schedule("schedule#4")
+        schedule4 = TSHelpers.mqtt_find_published_schedule("schedule#4")
         assert schedule4
         assert schedule4['parent_schedule'] == 'schedule#2'
 
@@ -595,7 +664,7 @@ class TestServer:
         assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
-        schedules = TSHelpers.get_schedules()
+        schedules = TSHelpers.mqtt_get_published_schedules()
         assert schedules[0]['alias'] == "schedule#1"
         assert schedules[1]['alias'] == "schedule#3"
         assert schedules[2]['alias'] == "schedule#2"
@@ -617,7 +686,7 @@ class TestServer:
         self.__after_start_check()
 
         # We check the number of references to tset#1
-        count = TSHelpers.count_global_tempset_references("tset#1")
+        count = TSHelpers.mqtt_count_global_tempset_references("tset#1")
         assert count > 1
 
         cmdname = "set_tempset_name"
@@ -628,14 +697,14 @@ class TestServer:
         assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
-        assert TSHelpers.count_global_tempset_references("tset#1") == 0
+        assert TSHelpers.mqtt_count_global_tempset_references("tset#1") == 0
         # schedule#4 has a local temperature set named tset#1, 
         # so the local references in schedule items must not have been renamed
-        for item in TSHelpers.find_schedule('schedule#4')['schedule_items']:
+        for item in TSHelpers.mqtt_find_published_schedule('schedule#4')['schedule_items']:
             for timeslot_set in item['timeslots_sets']:
                 for timeslot in TSHelpers.get_all_timeslots(timeslot_set):
                     assert timeslot['temperature_set'] != "my_tset"
-        assert TSHelpers.count_global_tempset_references("my_tset") == count
+        assert TSHelpers.mqtt_count_global_tempset_references("my_tset") == count
 
         self.__stop_env()
 
@@ -645,9 +714,9 @@ class TestServer:
         self.__after_start_check()
 
         # We check the number of references to global tset#1
-        count = TSHelpers.count_global_tempset_references("tset#1")
+        count = TSHelpers.mqtt_count_global_tempset_references("tset#1")
         assert count > 1
-        assert TSHelpers.count_global_tempset_references("my_tset") == 0
+        assert TSHelpers.mqtt_count_global_tempset_references("my_tset") == 0
 
         cmdname = "set_tempset_name"
         params = {"old_name": "tset#1", "new_name":"my_tset", "schedule_name":"schedule#4"}
@@ -657,10 +726,10 @@ class TestServer:
         assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
-        assert TSHelpers.count_global_tempset_references("tset#1") == count
-        assert TSHelpers.count_global_tempset_references("my_tset") == 0
+        assert TSHelpers.mqtt_count_global_tempset_references("tset#1") == count
+        assert TSHelpers.mqtt_count_global_tempset_references("my_tset") == 0
         # schedule#4 has a local temperature set named tset#1 that must have been renamed
-        schedule4 = TSHelpers.find_schedule('schedule#4')
+        schedule4 = TSHelpers.mqtt_find_published_schedule('schedule#4')
         for item in schedule4['schedule_items']:
             for timeslot_set in item['timeslots_sets']:
                 for timeslot in TSHelpers.get_all_timeslots(timeslot_set):
@@ -741,14 +810,14 @@ class TestServer:
             # Checking that a message sent by remote client to "Dev1" is routed toward "client1" server
             cmdname = "set_setpoint"
             params = {"device_name":"Dev1", "setpoint":"12.5"}
-            FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, instance=client_remote)
+            FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, remote_mqtt_instance=client_remote)
             assert remote_response_topic in client_remote.published_messages
             assert '"status": "success"' in client_remote.published_messages[remote_response_topic]
             assert '"cmd": "'+cmdname+'"' in client_remote.published_messages[remote_response_topic]
             assert len(client1.published_messages) == 1
             assert len(client2.published_messages) == 0
-            assert f"{HA_topic}/edev1/new_setpoint" in  client1.published_messages
-            assert client1.published_messages[f"{HA_topic}/edev1/new_setpoint"] == '12.5'
+            assert f"{MQTT_HA_BASE_TOPIC}/edev1/new_setpoint" in  client1.published_messages
+            assert client1.published_messages[f"{MQTT_HA_BASE_TOPIC}/edev1/new_setpoint"] == '12.5'
 
             # Checking that a message sent by remote client to "Dev2" is routed toward "client2" server
             client1.published_messages.clear()
@@ -756,14 +825,14 @@ class TestServer:
             client_remote.published_messages.clear()
             cmdname = "set_setpoint"
             params = {"device_name":"Dev2", "setpoint":"13.5"}
-            FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, instance=client_remote)
+            FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, remote_mqtt_instance=client_remote)
             assert remote_response_topic in client_remote.published_messages
             assert '"status": "success"' in client_remote.published_messages[remote_response_topic]
             assert '"cmd": "'+cmdname+'"' in client_remote.published_messages[remote_response_topic]
             assert len(client1.published_messages) == 0
             assert len(client2.published_messages) == 1
-            assert f"{HA_topic}/edev2/new_setpoint" in  client2.published_messages
-            assert client2.published_messages[f"{HA_topic}/edev2/new_setpoint"] == '13.5'
+            assert f"{MQTT_HA_BASE_TOPIC}/edev2/new_setpoint" in  client2.published_messages
+            assert client2.published_messages[f"{MQTT_HA_BASE_TOPIC}/edev2/new_setpoint"] == '13.5'
 
             # Checking that a message sent by "client1" and "client2" servers for all devices are routed toward "remote" client
             client1.published_messages.clear()
@@ -771,11 +840,11 @@ class TestServer:
             client_remote.published_messages.clear()
             # sending Dev3 message from client1 (Dev3 is purposely linked to the same mqtt path as Dev2, but not on the same server client)
             msg = "14.5"
-            topic = f"{HA_topic}/edev2/{HA_setpoint_subtopic}"
-            FakeMQTTClient.send_fake_message_raw(msg, topic, instance=client1)
+            topic = f"{MQTT_HA_BASE_TOPIC}/edev2/{MQTT_HA_SETPOINT_SUBTOPIC}"
+            FakeMQTTClient.send_fake_message_raw(msg, topic, mqtt_instance=client1)
             # sending Dev4 message from client1 (should be ignored since Dev4 is not linked to client1 server)
-            topic = f"{HA_topic}/edev4/{HA_setpoint_subtopic}"
-            FakeMQTTClient.send_fake_message_raw(msg, topic, instance=client1)
+            topic = f"{MQTT_HA_BASE_TOPIC}/edev4/{MQTT_HA_SETPOINT_SUBTOPIC}"
+            FakeMQTTClient.send_fake_message_raw(msg, topic, mqtt_instance=client1)
             assert len(client1.published_messages) == 0
             assert len(client2.published_messages) == 0
             assert len(client_remote.published_messages) == 1

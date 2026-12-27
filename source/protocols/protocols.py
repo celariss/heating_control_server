@@ -23,8 +23,11 @@ class Protocols:
             self.protocol_handlers[HA] = HAProtocolHandler(config_protocols[HA], callbacks)
 
     def stop(self):
-        for handler in self.protocol_handlers.values():
-            handler.stop()
+        for protocol in self.protocol_handlers:
+            try:
+                self.protocol_handlers[protocol].stop()
+            except Exception as exc:
+                self.logger.error(f"exception occured when stoppping {protocol} protocol handler: {exc}")
 
     def getProtocolTypes(self) -> list[str]:
         return self.protocol_handlers.keys()
@@ -50,9 +53,16 @@ class Protocols:
                 result = [item['name'] for item in self.config_protocols[protocol_type]]
             return result
 
-    def connect(self):
-        for handler in self.protocol_handlers.values():
-            handler.connect()
+    def connect(self) -> bool:
+        res = True
+        for protocol_type in self.protocol_handlers:
+            try:
+                self.protocol_handlers[protocol_type].connect()
+            except Exception as exc:
+                self.logger.error(f"exception occured when connecting to {protocol_type} servers : {exc}")
+                res = False
+        return res
+
 
     def disconnect(self):
         for handler in self.protocol_handlers.values():

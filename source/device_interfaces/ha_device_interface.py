@@ -11,12 +11,7 @@ from .device_interface_callbacks import DeviceInterfaceCallbacks
 from .device_interface_base import DeviceInterfaceBase
 from device import Device
 import re
-
-HAAvailable:bool = True
-try:
-    from protocols import ha_api_wrapper
-except ModuleNotFoundError:
-    HAAvailable = False
+from protocols import ha_api_wrapper
 
 class EDevHAAttr(Enum):
     """ Enumeration of device (and auto-discovery) attribute keys
@@ -33,6 +28,7 @@ class HADeviceInterface(DeviceInterfaceBase):
     # Implementation of DeviceInterfaceBase class
 
     def __init__(self, devices: dict[str, Device], auto_discovery: list[dict], callbacks: DeviceInterfaceCallbacks):
+        HADeviceInterface.test = 1
         self.logger:logging.Logger = logging.getLogger('hcs.hadev')
         self.protocol_type = HAProtocolHandler.get_protocol_type()
         self.callbacks: DeviceInterfaceCallbacks = callbacks
@@ -49,8 +45,7 @@ class HADeviceInterface(DeviceInterfaceBase):
         self.HAAvailable:bool = True
 
     def start(self):
-        global HAAvailable
-        self.HAAvailable = HAAvailable
+        self.HAAvailable = ha_api_wrapper.HAApiImport.HAFilesAvailable
         self.__auto_discovered_pool = {}
         clients:list = self.callbacks.get_protocol_names_from_type(HAProtocolHandler.get_protocol_type())
         log_text = None
@@ -107,7 +102,7 @@ class HADeviceInterface(DeviceInterfaceBase):
             self.__on_not_reachable()
 
     def __str_2_device_reachable_state(data: str) -> bool:
-        if data == 'unavailable' or data == '':
+        if data == 'unavailable' or data == 'unknown' or data == '':
             return False
         return True
 

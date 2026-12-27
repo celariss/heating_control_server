@@ -11,15 +11,6 @@ import datetime
 scheduler: Scheduler = None
 expected_setpoints: dict
 
-# Compare dictionnaries ignoring items order 
-def cmp_dico(dico1:dict, dico2:dict) -> bool:
-    if len(dico1) != len(dico2): return False
-    for elem in dico1:
-        if not elem in dico2:
-            return False
-        if dico1[elem] != dico2[elem]:
-            return False
-    return True
 
 #def teardown_module(module):
 

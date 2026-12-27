@@ -106,25 +106,33 @@ class Configuration:
     def get_scheduler_manual_mode_reset_event(self):
         return self.get_scheduler()['settings']['manual_mode_reset_event']
     
-    def get_protocols(self, type=None):
+    def get_protocols(self) -> dict:
         if 'protocols' in self.configdata:
             return self.configdata['protocols']
         else:
             return {}
-    
+
+    def get_protocol_by_name(self, name:str) -> dict | None:
+        protocols:dict = self.get_protocols()
+        for protocol in protocols.values():
+            for client in protocol:
+                if 'name' in client and client['name'] == name:
+                    return protocol
+        return None
+
     def get_devices(self)->dict:
         if 'devices' in self.configdata:
             return Configuration.listofdict_2_dict(self.configdata['devices'])
         else:
             return {}
 
-    def get_device(self, device:str):
+    def get_device(self, device:str) -> dict|None:
         config_devices:dict = self.get_devices()
         if device in config_devices:
             return config_devices[device]
         return None
     
-    def get_scheduler(self):
+    def get_scheduler(self) -> dict:
         if 'scheduler' in self.configdata:
             return self.configdata['scheduler']
         return {}
@@ -133,18 +141,18 @@ class Configuration:
         return self.configdata['scheduler']['schedules']
 
     ### return None if given name is not a known schedule
-    def get_schedule(self, schedule_name):
+    def get_schedule(self, schedule_name) -> dict|None:
         for schedule in self.get_schedules():
             if schedule['alias'] == schedule_name:
                 return schedule
         return None
 
-    def get_remote_control(self):
+    def get_remote_control(self) -> dict:
         if 'remote_control' in self.configdata:
             return self.configdata['remote_control']
         return {}
         
-    def get_temperature_sets(self, schedule_name:str='') -> list:
+    def get_temperature_sets(self, schedule_name:str='') -> list|None:
         scheduler_config:dict = self.get_scheduler()
         if schedule_name=='':
             if 'temperature_sets' in scheduler_config:
@@ -155,7 +163,7 @@ class Configuration:
                 return schedule_config['temperature_sets']
         return None
 
-    def get_temperature_set(self, tempset_name:str, schedule_name:str='') -> dict:
+    def get_temperature_set(self, tempset_name:str, schedule_name:str='') -> dict|None:
         tempSets:list = self.get_temperature_sets(schedule_name)
         if tempSets:
             for tempset in tempSets:
@@ -167,7 +175,7 @@ class Configuration:
     ########################################################################################
     # Set/Change/Delete methods
     ########################################################################################
-    def add_device(self, device_name:str, entity:str, client_name:str, protocol_params:dict) -> CfgError:
+    def add_device(self, device_name:str, entity:str, client_name:str, protocol_params:dict) -> CfgError|None:
         if device_name == None or device_name == '':
             return CfgError(ECfgError.BAD_VALUE, '/devices', None, {'value':''}, self.logger)
         devices:dict = self.get_devices()
@@ -179,18 +187,21 @@ class Configuration:
         self.__save()
         return None
     
-    def change_device_entity(self, device_name:str, entity:str, protocol_params:dict) -> CfgError:
+    def change_device_entity(self, device_name:str, entity:str, protocol_name:str, protocol_params:dict) -> CfgError|None:
         device:dict = self.get_device(device_name)
         if not device:
             return CfgError(ECfgError.BAD_REFERENCE, '/devices', None, {'reference':device_name}, self.logger)
         if self.__get_device_by_entity(entity):
             return CfgError(ECfgError.DUPLICATE_UNIQUE_KEY, '/devices.entity', None, {'key':entity}, self.logger)
+        if not self.get_protocol_by_name(protocol_name):
+            return CfgError(ECfgError.BAD_REFERENCE, '/devices', None, {'reference':protocol_name}, self.logger)
         device['entity'] = entity
         device['protocol']['params'] = protocol_params
+        device['protocol']['name'] = protocol_name
         self.__save()
         return None
     
-    def delete_device(self, device_name:str):
+    def delete_device(self, device_name:str) -> CfgError|None:
         if not self.get_device(device_name):
             return CfgError(ECfgError.BAD_REFERENCE, '/devices', None, {'reference':device_name}, self.logger)
         
@@ -214,7 +225,7 @@ class Configuration:
         return None
         
 
-    def change_device_name(self, old_name:str, new_name:str) -> CfgError:
+    def change_device_name(self, old_name:str, new_name:str) -> CfgError|None:
         if not self.get_device(new_name):
             device:dict = self.get_device(old_name)
             if not device:
@@ -241,7 +252,7 @@ class Configuration:
             return CfgError(ECfgError.DUPLICATE_UNIQUE_KEY, '/devices', None, {'key':new_name}, self.logger)
         return None
     
-    def set_scheduler_manual_mode_reset_event(self, value) -> CfgError:
+    def set_scheduler_manual_mode_reset_event(self, value) -> CfgError|None:
         #save = self.get_scheduler_manual_mode_reset_event()
         self.get_scheduler()['settings']['manual_mode_reset_event'] = value
         CfgError = self.__verify_scheduler_config()
@@ -251,6 +262,7 @@ class Configuration:
         else:
             self.load()
             return CfgError
+        return None
     
     def __is_device_in_tempsets(tempsets:list, name:str) -> bool:
         if tempsets:
@@ -268,7 +280,7 @@ class Configuration:
                         dev['device_name'] = new_name
                         break
 
-    def set_devices_order(self, device_names:list) -> CfgError:
+    def set_devices_order(self, device_names:list) -> CfgError|None:
         for name in device_names:
             device:dict = self.get_device(name)
             if not device:
@@ -288,7 +300,7 @@ class Configuration:
         return None
 
     # the given schedule may be a new or existing schedule
-    def set_schedule(self, schedule:dict) -> CfgError:
+    def set_schedule(self, schedule:dict) -> CfgError|None:
         cfgErr = self.__check_mandatories(schedule, ['alias', 'schedule_items'], '/scheduler/schedules', Configuration.get(schedule, 'alias', None))
         if cfgErr: return cfgErr
         if schedule['alias']=='':
@@ -309,7 +321,7 @@ class Configuration:
                 self.__set_schedule(name, save, False)
         return cfgErr
 
-    def set_schedules_order(self, schedule_names:list) -> CfgError:
+    def set_schedules_order(self, schedule_names:list) -> CfgError|None:
         new_schedules:list = []
         for name in schedule_names:
             schedule:dict = self.get_schedule(name)
@@ -327,7 +339,7 @@ class Configuration:
         self.__save()
         return None
 
-    def set_active_schedule(self, schedule_name) -> CfgError:
+    def set_active_schedule(self, schedule_name) -> CfgError|None:
         if schedule_name=='':
             self.get_scheduler()['active_schedule'] = None
         else:
@@ -341,7 +353,7 @@ class Configuration:
         return None
 
     # Give a empty schedule_name to target global temperature sets
-    def set_temperature_sets(self, temperature_sets:list[dict], schedule_name:str = '') -> CfgError:
+    def set_temperature_sets(self, temperature_sets:list[dict], schedule_name:str = '') -> CfgError|None:
         if schedule_name == '':
             return self._set_temperature_sets(temperature_sets, self.configdata['scheduler'])
         else:
@@ -350,7 +362,7 @@ class Configuration:
                 return self._set_temperature_sets(temperature_sets, schedule)
         return CfgError(ECfgError.BAD_REFERENCE, '/scheduler/schedules', None, {'reference':schedule_name}, self.logger)
 
-    def change_schedule_name(self, old_name:str, new_name:str) -> CfgError:
+    def change_schedule_name(self, old_name:str, new_name:str) -> CfgError|None:
         schedule = self.get_schedule(old_name)
         if not schedule:
             return CfgError(ECfgError.BAD_REFERENCE, '/scheduler/schedules', None, {'reference':old_name}, self.logger)
@@ -368,7 +380,7 @@ class Configuration:
         self.__save()
         return None
     
-    def change_schedule_properties(self, name:str, new_name:str, parent:str) -> CfgError:
+    def change_schedule_properties(self, name:str, new_name:str, parent:str) -> CfgError|None:
         cfgErr = None
         if name != new_name:
             cfgErr = self.change_schedule_name(name, new_name)
@@ -390,7 +402,7 @@ class Configuration:
 
         return cfgErr
 
-    def delete_schedule(self, schedule_name:str) -> CfgError:
+    def delete_schedule(self, schedule_name:str) -> CfgError|None:
         for schedule in self.get_schedules():
             if 'parent_schedule' in schedule and schedule['parent_schedule'] == schedule_name:
                 return CfgError(ECfgError.REFERENCED_NODE, '/scheduler/schedules', schedule_name, {}, self.logger)
@@ -402,7 +414,7 @@ class Configuration:
         self.__save()
         return None
 
-    def change_temperature_set_name(self, old_name:str, new_name:str, schedule_name:str='') -> CfgError:
+    def change_temperature_set_name(self, old_name:str, new_name:str, schedule_name:str='') -> CfgError|None:
         node_path = '/scheduler/temperature_sets'
         if schedule_name != '':
             node_path = "/scheduler/schedules['"+schedule_name+"']/temperature_sets"
@@ -450,14 +462,14 @@ class Configuration:
     ### - a tuple (key:str, noneAllowed:bool) : the key must exists, noneAllowed indicates if None is allowed has given key value
     ### - a mandatory key name : the key must exists and have a actual value (not None)
     ### @return None if success, or a CfgError in case of missing mandatory nodes
-    def __check_mandatories(self, dico:dict, keys_list:list, parent_node:str, node_key:str=None) -> CfgError:
+    def __check_mandatories(self, dico:dict, keys_list:list, parent_node:str, node_key:str=None) -> CfgError|None:
         missing:list = get_missing_mandatories(dico, keys_list)
         if len(missing)>0:
             return CfgError(ECfgError.MISSING_NODES, parent_node, node_key, {'missing_children':missing}, self.logger)
         return None
 
     # @return None if the whole configuration is good to go, or ConfigError if any error
-    def __verify_config(self) -> CfgError:
+    def __verify_config(self) -> CfgError|None:
         cfgErr = self.__check_mandatories(self.configdata, ['settings', 'protocols', 'remote_control', 'scheduler', ('devices',True)], '/')
         if cfgErr: return cfgErr
         if not self.configdata['devices']:
@@ -491,7 +503,7 @@ class Configuration:
         return None
 
     # @return None if the 'remote_control' root configuration node is good to go, or ConfigError if any error
-    def __verify_remote_control_config(self) -> CfgError:
+    def __verify_remote_control_config(self) -> CfgError|None:
         data = self.configdata['remote_control']
         if not isinstance(data,list):
             return CfgError(ECfgError.EXPECTED_LIST, '/remote_control', None, {}, self.logger)
@@ -503,7 +515,7 @@ class Configuration:
         return None
 
     # @return None if the 'scheduler' root configuration node is good to go, or ConfigError if any error
-    def __verify_scheduler_config(self) -> CfgError:
+    def __verify_scheduler_config(self) -> CfgError|None:
         scheduler_data = self.configdata['scheduler']
         cfgErr:CfgError = self.__check_mandatories(scheduler_data, [('active_schedule',True), ('schedules', True)], '/scheduler')
         if cfgErr: return cfgErr
@@ -581,7 +593,7 @@ class Configuration:
 
         return None
 
-    def __verify_schedule_item(self, schedule_item:dict, schedule:dict, idx:int) -> CfgError:
+    def __verify_schedule_item(self, schedule_item:dict, schedule:dict, idx:int) -> CfgError|None:
         node_path = "/scheduler/schedules['"+schedule['alias']+"']/schedule_items"
         cfgErr = self.__check_mandatories(schedule_item, ['devices', 'timeslots_sets'], node_path, str(idx))
         if cfgErr: return cfgErr
@@ -606,7 +618,7 @@ class Configuration:
             return CfgError(ECfgError.MISSING_NODES, node_path+'/timeslots_sets', None, {'missing_children':missing}, self.logger) """
         return None
 
-    def __verify_timeslots_set(self, timeslots_set:dict, weekdays:list, schedule:dict, schedule_item_idx:int, tss_idx:int) -> CfgError:
+    def __verify_timeslots_set(self, timeslots_set:dict, weekdays:list, schedule:dict, schedule_item_idx:int, tss_idx:int) -> CfgError|None:
         node_path = "/scheduler/schedules['"+schedule['alias']+"']/schedule_items['"+str(schedule_item_idx)+"']/timeslots_sets"
         cfgErr = self.__check_mandatories(timeslots_set, ['dates'], node_path, str(tss_idx))
         if cfgErr: return cfgErr
@@ -642,7 +654,7 @@ class Configuration:
                 timeslots[0]['start_time'] = '00:00:00'
         return None
     
-    def __verify_temperature_sets(self, schedule:dict) -> CfgError:
+    def __verify_temperature_sets(self, schedule:dict) -> CfgError|None:
         parent = schedule
         if schedule==None:
             parent = self.get_scheduler()
@@ -682,7 +694,7 @@ class Configuration:
     # STATIC PUBLIC METHODS
     ########################################################################################
     
-    def get(dico:dict, param:str, default_value:str):
+    def get(dico:dict, param:str, default_value:str) -> any:
         if param in dico:
             return dico[param]
         return default_value
@@ -716,13 +728,13 @@ class Configuration:
     ###################################################################################
     ###                 PRIVATE MEMBERS
     ###################################################################################
-    def __get_device_by_entity(self, entity:str) -> dict:
+    def __get_device_by_entity(self, entity:str) -> dict|None:
         for device in self.get_devices().values():
             if device['entity'] == entity:
                 return device
         return None
     
-    def _set_temperature_sets(self, temperature_sets:list[dict], parent:dict) -> CfgError:
+    def _set_temperature_sets(self, temperature_sets:list[dict], parent:dict) -> CfgError|None:
         save = None
         if 'temperature_sets' in parent:
             save = parent['temperature_sets']
@@ -739,7 +751,7 @@ class Configuration:
             return cfgErr
         return None
 
-    def __convert_schedule_date_from_string(self, time:object) -> datetime.time:
+    def __convert_schedule_date_from_string(self, time:object) -> datetime.time|None:
         if isinstance(time,datetime.time):
             return time
         result:datetime.time = None
@@ -760,7 +772,7 @@ class Configuration:
             pass
         return result
 
-    def __convert_schedule_dates_from_string(self, schedule) -> CfgError:
+    def __convert_schedule_dates_from_string(self, schedule) -> CfgError|None:
         timeslots = Configuration.get_dict_values_from_path(schedule, ['schedule_items', 'timeslots_sets', 'timeslots'])
         timeslots.extend(Configuration.get_dict_values_from_path(schedule, ['schedule_items', 'timeslots_sets', 'timeslots_A']))
         timeslots.extend(Configuration.get_dict_values_from_path(schedule, ['schedule_items', 'timeslots_sets', 'timeslots_B']))
@@ -847,7 +859,7 @@ class Configuration:
         if lost_device_delay:
             lost_device_delay = toInt(lost_device_delay, self.logger, 'Invalid value in settings.controller.lost_device_delay_hour : ', min=0)
         if not lost_device_delay:
-            controller['lost_device_delay_hour'] = 5
+            controller['lost_device_delay_hour'] = 10
             save = True
 
         if not 'message_repeater' in settings:
@@ -900,7 +912,7 @@ class Configuration:
             idx += 1
         return False
     
-    def __find_temperature_set(self, tempset_name, schedule:dict):
+    def __find_temperature_set(self, tempset_name, schedule:dict) -> dict|None:
         if schedule:
             if 'temperature_sets' in schedule:
                 for tempset in schedule['temperature_sets']:
