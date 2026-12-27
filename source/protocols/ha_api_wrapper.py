@@ -97,7 +97,7 @@ class HAHelpers:
 
 class HAApiWrapper:
     """ This class makes a bridge between Home Assistant API and HADeviceInterface """
-    
+
     def __init__(self, hass_instance:HomeAssistant, config_entry:ConfigEntry, logger:logging.Logger, on_climate_change_async:function, on_ha_started_async:function = None, start_delai_sec:float = 0):
         self.logger:logging.Logger = logger
         self.on_climate_change_async = on_climate_change_async
@@ -105,11 +105,19 @@ class HAApiWrapper:
         self.start_delai_sec:float = start_delai_sec
         self.config_entry:ConfigEntry = config_entry
         self.hass:HomeAssistant = hass_instance
-        if self.hass and self.config_entry:
-            self.logger.info("Connecting to HA...")
-            HAHelpers.call_sync_func_in_ha(self.hass, self.__start)
-        else:
-            self.logger.error("could not get HomeAssistant objects. Please define 'hass_instance' and 'config_entry' in parameters when calling controller.start()")
+        self.running:bool = False
+
+    def start(self):
+        if not self.running:
+            if self.hass and self.config_entry:
+                self.logger.info("Connecting to HA...")
+                HAHelpers.call_sync_func_in_ha(self.hass, self.__start)
+                self.running = True
+            else:
+                self.logger.error("could not get HomeAssistant objects. Please define 'hass_instance' and 'config_entry' in parameters when calling controller.start()")
+
+    def stop(self):
+        self.running = False
 
     def send_setpoint(self, ha_entity:str, value:float):
         if self.hass:
@@ -129,51 +137,58 @@ class HAApiWrapper:
             self.logger.error('Connexion to Home Assistant API : FAILURE')
     
     async def __send_setpoint(self, ha_entity:str, value:float):
-        # Call the climate.set_temperature service directly in Python
-        target_entity_id = f"climate.{ha_entity}"
-        await self.hass.services.async_call(
-            domain="climate",
-            service="set_temperature",
-            service_data={
-                "entity_id": target_entity_id,
-                "temperature": value,
-                "hvac_mode": "heat",
-            },
-            blocking=True
-        )
+        if self.running:
+            # Call the climate.set_temperature service directly in Python
+            target_entity_id = f"climate.{ha_entity}"
+            try:
+                await self.hass.services.async_call(
+                    domain="climate",
+                    service="set_temperature",
+                    service_data={
+                        "entity_id": target_entity_id,
+                        "temperature": value,
+                        "hvac_mode": "heat",
+                    },
+                    blocking=True
+                )
+            except Exception as exc:
+                if self.running:
+                    self.logger.error(f"exception occured in HAApiWrapper.__send_setpoint()")
 
     async def __on_ha_started(self, hass:HomeAssistant):
-        self.logger.info('Home Assistant fully started, getting all current states')
+        if self.running:
+            self.logger.info('Home Assistant fully started, getting all current states')
 
-        if self.on_ha_started_async is not None:
-            await self.on_ha_started_async()
+            if self.on_ha_started_async is not None:
+                await self.on_ha_started_async()
 
-        if self.start_delai_sec>0:
-            await asyncio.sleep(self.start_delai_sec)
+            if self.start_delai_sec>0:
+                await asyncio.sleep(self.start_delai_sec)
 
-        # Getting all "initial" states of all climate entities
-        all_states = self.hass.states.async_all()
-        entites_climate = [state for state in all_states if state.domain == "climate"]
-        for state in entites_climate:
-            await self.__climate_change_listener(Event("state_changed", {"entity_id": state.entity_id, "old_state": None, "new_state": state}) )
+            # Getting all "initial" states of all climate entities
+            all_states = self.hass.states.async_all()
+            entites_climate = [state for state in all_states if state.domain == "climate"]
+            for state in entites_climate:
+                await self.__climate_change_listener(Event("state_changed", {"entity_id": state.entity_id, "old_state": None, "new_state": state}) )
 
-        self.logger.info('Tracking all state changes in HA climate devices')
-        # Tracks everything in the 'climate' domain
-        track_filter = TrackStates(
-            all_states=False, 
-            entities=set(), 
-            domains={"climate"}
-        )
+            self.logger.info('Tracking all state changes in HA climate devices')
+            # Tracks everything in the 'climate' domain
+            track_filter = TrackStates(
+                all_states=False, 
+                entities=set(), 
+                domains={"climate"}
+            )
 
-        # Listening for state changes on all climate entities
-        tracker = async_track_state_change_filtered(self.hass, track_filter, self.__climate_change_listener)
-        self.config_entry.async_on_unload(tracker.async_remove)
+            # Listening for state changes on all climate entities
+            tracker = async_track_state_change_filtered(self.hass, track_filter, self.__climate_change_listener)
+            self.config_entry.async_on_unload(tracker.async_remove)
 
     # Function called when a change is detected on a climate entity in HA
     async def __climate_change_listener(self, event: Event[EventStateChangedData]):
-        old_state = event.data.get("old_state")
-        new_state = event.data.get("new_state")
-        entity:str = event.data.get("entity_id")
-        if entity.startswith('climate.'):
-            # Filter entities of the 'climate' domain
-            await self.on_climate_change_async(entity[len('climate.'):], old_state, new_state)
+        if self.running:
+            old_state = event.data.get("old_state")
+            new_state = event.data.get("new_state")
+            entity:str = event.data.get("entity_id")
+            if entity.startswith('climate.'):
+                # Filter entities of the 'climate' domain
+                await self.on_climate_change_async(entity[len('climate.'):], old_state, new_state)

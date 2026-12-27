@@ -3,7 +3,7 @@ version: 8
 
 settings:
   controller:
-    lost_device_delay_hour: 5
+    lost_device_delay_hour: 10
   auto_discovery:
   - protocol_name: mqtt_ha
     device_base_topic: homeassistant/climate/
@@ -26,6 +26,8 @@ protocols:
     ssl:    false
     clean_session: true
     on_ha_status_topic: homeassistant/status
+  home_assistant:
+  - name: ha_api
 
 remote_control:
 - name: flutter

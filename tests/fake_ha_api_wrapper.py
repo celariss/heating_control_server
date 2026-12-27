@@ -42,7 +42,12 @@ class FakeHAApiWrapper:
         self.on_ha_started_async = on_ha_started_async
         #self.start_delai_sec:float = start_delai_sec
         FakeHAApiWrapper.instance = self
+
+    def start(self):
         asyncio.run(self.__on_ha_started())
+
+    def stop(self):
+        pass
         
     def send_setpoint(self, ha_entity:str, value:float):
         pass

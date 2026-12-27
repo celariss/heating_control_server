@@ -5,8 +5,8 @@ import logging
 import os
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.typing import ConfigType
-from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 
 from .const import *
 from .mqtt_handler import MQTTHandler
@@ -39,7 +39,7 @@ class HeatingControlRuntimeData:
         self.ha_api_wrapper:HAApiWrapper = None
 
    
-async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
     """Set up integration from a config entry (TBD i.e. registered device ?).
     Will automatically load components to support devices (TBD previously ?) found on the network.
     """
@@ -68,6 +68,10 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
         except Exception as err:
             _LOGGER.error("Exception while running Controller.start() : %s", err)
 
+    async def __async_on_ha_stop(event):
+        _LOGGER.info("HA is shutting down -> calling async_cleanup_entry()")
+        await async_cleanup_entry(hass, config_entry)
+
 
     _LOGGER.info("Loading %s custom component entry",DOMAIN)
 
@@ -78,6 +82,14 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
 
     runtime_data:HeatingControlRuntimeData = HeatingControlRuntimeData()
     config_entry.runtime_data = runtime_data
+
+    # Register to the stop event of HA : we want to clean up with async_unload_entry()
+    config_entry.async_on_unload(
+        hass.bus.async_listen_once(
+            EVENT_HOMEASSISTANT_STOP,
+            __async_on_ha_stop
+        )
+    )
 
     if mqtt_relay:
         runtime_data.mqtt_handler = MQTTHandler(hass, config_entry, _LOGGER, DOMAIN)
@@ -105,49 +117,66 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: config_entries.Co
             runtime_data.mqtt_handler.publish_climate_device_state,
             runtime_data.mqtt_handler.subscribe_new_setpoint_command
         )
+        runtime_data.ha_api_wrapper.start()
     
     return True
-    
-async def async_unload_entry(hass: HomeAssistant, config_entry: config_entries.ConfigEntry):
+
+
+async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry):
     """Unload config entry."""
+    
     _LOGGER = logging.getLogger(__name__)
     _LOGGER.debug("%s.async_unload_entry()",DOMAIN)
+    await async_cleanup_entry(hass, config_entry)
+    return True
+
+
+async def async_cleanup_entry(hass: HomeAssistant, config_entry: ConfigEntry):
+    """ This function stops the controller and cleanup everything. Not called automatically by HA. """
+
+    _LOGGER = logging.getLogger(__name__)
+
 
     def __stop_controller(heating_control_server:Controller):
-        _LOGGER.info('async_unload_entry(): stopping Controller ...')
+        _LOGGER.info('Stopping Controller ...')
         try:
             # global_hass is needed by HA protocol handler in heating control server
             heating_control_server.stop()
+            _LOGGER.info('Controller stopped')
         except CfgError as exc:
             _LOGGER.error("async_unload_entry(): Could not stop heating server : "+str(exc.generic_desc))
         except Exception as exc:
             _LOGGER.error("async_unload_entry(): unexpected exception : "+str(exc))
 
-    _LOGGER.info("async_unload_entry(): Unloading %s custom component entry",DOMAIN)
+    _LOGGER.info("Cleaning-up %s custom component entry resources ...", DOMAIN)
     runtime_data:HeatingControlRuntimeData = config_entry.runtime_data
+
+    if runtime_data.ha_api_wrapper:
+        runtime_data.ha_api_wrapper.stop()
+        runtime_data.ha_api_wrapper = None
 
     if runtime_data.mqtt_handler:
         await runtime_data.mqtt_handler.clean_climate_topics()
-        _LOGGER.debug("async_unload_entry(): Cleaned all climate topics")
+        runtime_data.mqtt_handler = None
+        _LOGGER.debug("Cleaned all climate topics")
     
     # called when an integration instance is removed from HA
-    _LOGGER.debug('async_unload_entry(): Stopping Controller')
     if runtime_data.controller:
         await HAHelpers.call_sync_func_outside_ha(hass, True, None, __stop_controller, runtime_data.controller)
-        _LOGGER.info('async_unload_entry(): Controller stopped')
+        runtime_data.controller = None
 
-    return True
-    
+
 async def async_migrate_entry(
-    hass: HomeAssistant, config_entry: config_entries.ConfigEntry
+    hass: HomeAssistant, config_entry: ConfigEntry
 ):
     """Migrate old entry to current entry format."""
     _LOGGER = logging.getLogger(__name__)
     _LOGGER.debug("Migrating entry from configuration version %s", config_entry.version)
     # TBD when configuration params list changes
-    
+
+
 async def options_update_listener(
-    hass: HomeAssistant, config_entry: config_entries.ConfigEntry
+    hass: HomeAssistant, config_entry: ConfigEntry
 ):
     _LOGGER = logging.getLogger(__name__)
     _LOGGER.info("%s.options_update_listener() : options have changed, reloading integration ...",DOMAIN)

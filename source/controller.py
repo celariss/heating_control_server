@@ -1,6 +1,6 @@
 __author__      = "Jérôme Cuq"
 
-VERSION = '1.4.6'
+VERSION = '1.5.0'
 
 ## Standalone boilerplate before relative imports 
 # For relative imports to work in Python 3.6

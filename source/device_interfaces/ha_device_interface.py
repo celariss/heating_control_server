@@ -59,7 +59,9 @@ class HADeviceInterface(DeviceInterfaceBase):
                 params:dict = self.callbacks.get_start_parameters()
                 hass_instance = params.get('hass_instance', None)
                 config_entry = params.get('config_entry', None)
-                self.ha_api_wrapper = ha_api_wrapper.HAApiWrapper(hass_instance, config_entry, self.logger, self.__on_climate_change, start_delai_sec=1)
+                if not self.ha_api_wrapper:
+                    self.ha_api_wrapper = ha_api_wrapper.HAApiWrapper(hass_instance, config_entry, self.logger, self.__on_climate_change, start_delai_sec=1)
+                self.ha_api_wrapper.start()
         else:
             log_text = "Home Assistant API interface disabled (API files are not accessible)"
         if log_text:
@@ -69,8 +71,9 @@ class HADeviceInterface(DeviceInterfaceBase):
                 self.logger.info(log_text)
 
     def stop(self):
-        # TODO
-        pass
+        if self.ha_api_wrapper:
+            self.ha_api_wrapper.stop()
+        self.__on_not_reachable()
 
     def set_device_parameter(self, device: Device, param_name:str, param_value):
         if self.HAAvailable:

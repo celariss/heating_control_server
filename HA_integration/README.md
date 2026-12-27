@@ -73,30 +73,48 @@ You just have to update the MQTT parameters in « protocols/mqtt » section :
     - name:   "mqtt_ha"
       user:   "mqtt"             #<-- put your mqtt user name here
       pwd:    "gfkjGHT8sx_"      #<-- put your mqtt password here
-      broker: "myha.duckdns.org" #<-- put your HA instance hostname or IP address here
-      port:   8884               #<-- put your (websocket) mqtt secure port here
-      ssl:    true
+      broker: "127.0.0.1" #<-- put your HA instance hostname or IP address here
+      port:   1884               #<-- put your (websocket) mqtt secure port here
+      ssl:    false
   ```
 
 #### 2. Install the add-on
-> **Note :**
-> - `./HA_integration/configuration.yaml` contains code to make HA publish the states of all thermostats automatically to the MQTT broker
-> - `./HA_integration/automations.yaml` contains code to subscribe (on the MQTT broker) to setpoint changes coming from the heating control server
 
 You must have access to the « `config` » shared folder of your HA instance :
-1. Add the content of `./HA_integration/configuration.yaml` in HA `config/configuration.yaml`
-2. Add the content of `./HA_integration/automations.yaml` in HA `config/automations.yaml`
-3. copy `./HA_integration/custom_components/heating_control_srv` folder to HA `config/custom_components/` folder
-4. copy `./source` folder to HA `config/custom_components/heating_control_srv/` folder
-5. in HA config folder, rename `config/custom_components/heating_control_srv/source` to `config/custom_components/heating_control_srv/heating_control_server`
-6. Copy all files from `./HA_integration/custom_components/config/` folder to HA `config/` folder
-7. Add `./heating_ctrl_default_configuration.yaml` to HA `config/` folder
-8. Edit HA `config/configuration.yaml` file and add the following line :
-```yaml
-heating_control_srv :
-```
-9. Restart HA server
 
+1. copy `./HA_integration/custom_components/heating_control_srv` folder to HA `config/custom_components/` folder (as `config/custom_components/heating_control_srv`)
+2. copy `./source` folder content (not the folder itself) to HA `config/custom_components/heating_control_srv/heating_control_server` folder
+3. Copy all files from `./HA_integration/custom_components/config/` folder to HA `config/` folder
+4. Add `./heating_ctrl_default_configuration.yaml` to HA `config/` folder
+5. Restart HA server
+
+> **Note :**
+> - The target folder tree under HA must be as follow :
+```
+HOME_ASSISTANT
+└───config
+    │   heating_ctrl_default_configuration.yaml
+    │   heating_ctrl_logging.yaml
+    └───custom_components
+        └───heating_control_srv
+            │   config_flow.py
+            │   const.py
+            │   manifest.json
+            │   mqtt_handler.py
+            │   strings.json
+            │   __init__.py
+            ├───brand
+            │       icon.png
+            │       logo.png
+            └───heating_control_server
+                │       ... some py files
+                ├───device_interfaces
+                │       ... some py files
+                ├───protocols
+                │       ... some py files
+                └───remote
+                        ... some py files
+```
 
 [//]: # (These are reference links used in the body of this note and get stripped out when the markdown processor does its job. There is no need to format nicely because it shouldn't be seen. Thanks SO - http://stackoverflow.com/questions/4823468/store-comments-in-markdown-syntax)
 

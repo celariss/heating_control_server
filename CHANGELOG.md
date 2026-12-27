@@ -1,3 +1,24 @@
+## v1.5.0 (2026-12-27) : MAJOR UPDATE
+- added features :
+	- Multi MQTT brokers routing
+	- New protocol interface for Home Assistant local API :
+		- The server uses local API to connect with HA climate devices
+		- If heating controle server is run within HA, then
+		  MQTT is no longer needed for communication between heating control server and HA
+- added thread lock in controller to protect self.devices
+- bug fix : missing update to flutter after device renaming
+- HA integration :
+	- completly rewritten
+	- MQTT functions moved to mqtt_handler.py
+	- added 2 options in config flow :
+		- 'mqtt_relay'    (default=false) : if true, HA devices are exposed to mqtt
+		- 'enable_server' (default=true)  : if true, heating control server is enabled
+	- added icons
+	- bug fixed :
+		- reload integration from HA GUI failed
+		- settings button failed to show up
+		- cleanup missing on HA instance shutdown
+
 ## v1.4.0 (2026-12-15) :
 - Changed primary key for devices dictionaries in all classes
 - fixed devices availability management (autodiscover and autoremove)
