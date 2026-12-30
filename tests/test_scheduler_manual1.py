@@ -107,6 +107,7 @@ class TestSchedulerManualMode1:
                         manual_mode_reset_event,
                         0.2,
                         True)
+        scheduler.start()
         
         scheduler.active_schedule_thread.join()
         scheduler = None

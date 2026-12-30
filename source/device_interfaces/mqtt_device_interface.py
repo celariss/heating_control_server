@@ -253,8 +253,9 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
                 self.callbacks.send_message_to_device(device, {'type': operation, 'topic': topic})
 
     def __on_device_message(self, dev:Device, clientname:str, message, notify2callback:bool) -> bool:
-        ### Process a message received from MQTT broker for given device
-        ### message is ignored if it is not for this device 
+        """ Process a message received from MQTT broker for given device
+            message is ignored if it is not for this device 
+        """
         
         topic_name = self.__get_topic_name(dev, clientname, message.topic)
         if topic_name == None:
@@ -328,8 +329,9 @@ class MQTTDeviceInterface(DeviceInterfaceBase):
         return None
 
     def __get_topic_name(self, dev:Device, clientName:str, mqtt_topic:str) -> str:
-        ### return the name of the topic (the key in mqtt_device_params) corresponding to the mqtt_topic
-        ### return None if the given mqtt_topic does not come from the client of the device, or if the topic is not for this device
+        """ return the name of the topic (the key in mqtt_device_params) corresponding to the mqtt_topic
+            return None if the given mqtt_topic does not come from the client of the device, or if the topic is not for this device
+        """
         if dev.protocol_client_name == clientName:
             base_topic = dev.protocol_params[EDevTopic.device_base_topic.value]
             if mqtt_topic.startswith(base_topic+'/'):

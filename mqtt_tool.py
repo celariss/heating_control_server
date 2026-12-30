@@ -89,6 +89,7 @@ def on_connect(client:mqttclient.MQTTClient, client_name:str, connect_flags, rea
             print(f"  - data : '{publish_data}'")
             print(f"  - retain : {retain}")
             mqtt_client.publish(publish_data, topic, retain=retain, qos=1)
+            EXIT = True
         if collect_file:
             print('Collecting data to file until script is stopped...')
         if publish_file:

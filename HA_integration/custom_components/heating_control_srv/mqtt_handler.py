@@ -69,10 +69,11 @@ class MQTTHandler:
         self.logger.info("Cleaned all topics under %s", base_topic)
         return True
 
-    # Function called when a change is detected on a climate entity in HA
-    # The goal here is to get the new state of the climate entity and forward it to the heating control GUI via MQTT,
-    # by publishing the new state on the topic 'homeassistant/climate/my_climate/*'
     async def publish_climate_device_state(self, entity_id:str, old_state, new_state):
+        """ Function called when a change is detected on a climate entity in HA
+            The goal here is to get the new state of the climate entity and forward it to the heating control GUI via MQTT,
+            by publishing the new state on the topic 'homeassistant/climate/my_climate/*'
+        """
         hass = self.hass
         if new_state is not None:
             for key in new_state.attributes:
@@ -108,12 +109,12 @@ class MQTTHandler:
         )
         self.config_entry.async_on_unload(unsubscribe)
 
-
-    # Function called when an MQTT message is received on the topic
-    # The goal here is to get a setpoint change request from the heating control GUI and forward it to the corresponding climate entity in HA, 
-    # by calling the HA service 'climate.set_temperature'
     async def __on_mqtt_message_received(self, msg):
-        """Process the received MQTT message."""
+        """ Process the received MQTT message.
+            Function called when an MQTT message is received on the topic.
+            The goal here is to get a setpoint change request from the heating control GUI and forward it to the corresponding climate entity in HA, 
+            by calling the HA service 'climate.set_temperature'
+        """
         payload = msg.payload
         topic = msg.topic
         

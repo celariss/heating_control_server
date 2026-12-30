@@ -7,11 +7,11 @@ from thread_base import ThreadBase
 
 
 class PendingCommand:
-    def __init__(self, entity:str, devname:str, command:str, maxrepeat:int, callable, args:list):
+    def __init__(self, entity:str, devname:str, command:str, maxrepeat:int, callback:callable[..., None], args:list):
         self.devname:str = devname
         self.entity = entity
         self.command = command
-        self.callable = callable
+        self.callback:callable[..., None] = callback
         self.args:list = args
         self.maxRepeat:int = maxrepeat
         self.repeatTime:datetime = datetime.now()
@@ -32,13 +32,13 @@ class CommandRepeater:
         self.logger.info('Command repeater has stopped')
     
     # Add or replace repeat command
-    def setCommand(self, entity:str, devname:str, command:str, maxrepeat:int, callable, *args):
+    def setCommand(self, entity:str, devname:str, command:str, maxrepeat:int, callback:callable[..., None], *args):
         """ Add or update a repeat command for a specified device
             maxrepeat: if -1, then the command is repeated until explicitly removed """
         with self.repeat_thread.lock:
             cmdId:str = CommandRepeater.__get_cmd_id(entity,command)
             self.logger.debug(f"Adding repeat command for <{cmdId}>, device {devname}")
-            self.commands[cmdId] = PendingCommand(entity, devname, command, maxrepeat, callable, args)
+            self.commands[cmdId] = PendingCommand(entity, devname, command, maxrepeat, callback, args)
 
     def getCommand(self, entity:str, command:str) -> PendingCommand:
         with self.repeat_thread.lock:
@@ -94,7 +94,7 @@ class CommandRepeater:
                 logargs += f"{', ' if idx>0 else ''}[{idx}]=({str(cmd.args[idx])})"
             self.logger.warning(f"Repeat <{cmdId}> command after {actualDuration.seconds} sec -> device:'{cmd.devname}', command:'{cmd.command}', args:'{logargs}'")
             try:
-                cmd.callable(*cmd.args)
+                cmd.callback(*cmd.args)
             except Exception as e:
                 self.logger.error(f"Exception during repeat call of <{cmdId}>: "+str(e))
             cmd.repeatTime = datetime.now()

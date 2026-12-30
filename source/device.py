@@ -39,7 +39,8 @@ class Device:
                f"available:{self.available}, server:'{self.protocol_type}:{self.protocol_client_name}'")
 
     def update_available(self):
-        ### A device is considered available if it is reachable and has been updated recently
+        """ A device is considered available if it is reachable and has been updated recently
+        """
         if Device.lost_device_delay > 0:
             limit_time:datetime = datetime.now(timezone.utc)-timedelta(hours=Device.lost_device_delay)
             self.available = self.reachable and (self.last_updated > limit_time)

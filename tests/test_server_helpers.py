@@ -43,7 +43,7 @@ class TSHelpers:
     def haapi_publish_new_entity(entity:str, name:str, setpoint:float = 0, current_temp:float = 0, remote_mqtt_instance=None):
         if not remote_mqtt_instance:
             remote_mqtt_instance = FakeMQTTClient.instance
-        FakeHAApiWrapper.instance.publish_entity(HAEntityState(entity,name,setpoint,current_temp))
+        FakeHAApiWrapper.instance.publish_entity(HAEntityState.ctor(entity,name,setpoint,current_temp))
         entities = {item['srventity']:item['name'] for item in json.loads(remote_mqtt_instance.published_messages[remote_on_entities_topic])}
         assert entity in entities
 
@@ -137,7 +137,7 @@ class TSHelpers:
             with the devices list published (remote_on_devices_topic topic) """
         if not remote_mqtt_instance:
             remote_mqtt_instance = FakeMQTTClient.instance
-        device_states:dict = TSHelpers.mqtt_get_published_device_states()
+        device_states:dict = TSHelpers.mqtt_get_published_device_states(remote_mqtt_instance=remote_mqtt_instance)
         devices = json.loads(remote_mqtt_instance.published_messages[remote_on_devices_topic])
         assert isinstance(devices, list)
         assert cmp_list(device_states.keys(), [dev['mqttid'] for dev in devices])

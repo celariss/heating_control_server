@@ -7,25 +7,29 @@ from device import Device
 from thread_base import ThreadBase
 
 class SchedulerCallbacks:
-    # setpoints :
-    #  - Each key is a device entity, each value a couple (setpoint, isManual) for value
-    #  - a (None, False) value means that the device has no scheduled setpoint
-    #  - a (None, True) means that the device is in manual mode (out of schedule)
-    #  - ALL known devices must have a defined or None setpoint
+    
     def apply_devices_setpoints(self, setpoints: dict[str,tuple[float,bool]]):
+        """ setpoints :
+            - Each key is a device entity, each value a couple (setpoint, isManual) for value
+            - a (None, False) value means that the device has no scheduled setpoint
+            - a (None, True) means that the device is in manual mode (out of schedule)
+            - ALL known devices must have a defined or None setpoint
+        """
         pass
 
 class Scheduler:
-    # manual_mode_reset_event : 'timeslot_change', 'setpoint_change' or an int
     def __init__(self,
                  config_scheduler:dict,
                  callbacks:SchedulerCallbacks,
                  devices:dict[str,Device],
                  init_delay_sec:int,
-                 manual_mode_reset_event,
+                 manual_mode_reset_event:int|str,
                  thread_wait_time:float = None,
                  always_notify_caller:bool = False):
-        ### always_notify_caller: id True, scheduler thread will always notify caller of devices setpoints, even is none have changed ###
+        """
+        manual_mode_reset_event : 'timeslot_change', 'setpoint_change' or an int
+        always_notify_caller: id True, scheduler thread will always notify caller of devices setpoints, even is none have changed
+        """
         
         self.logger = logging.getLogger('hcs.scheduler')
         self.logger.info('Starting scheduler')
@@ -35,7 +39,7 @@ class Scheduler:
         self.current_setpoints: dict[str,tuple[float, datetime.datetime]] = {} # dict key is entity name
         self.update_setpoints_now = False # set to True to force thread to compute setpoints immediatly
         self.init_delay:int = init_delay_sec
-        self.manual_mode_reset_event = manual_mode_reset_event
+        self.manual_mode_reset_event:int|str = manual_mode_reset_event
         # for testing purpose : a test date replaces the actual date
         self.test_date = None
 
@@ -43,11 +47,15 @@ class Scheduler:
         self.always_notify_caller:bool = always_notify_caller
         self.thread_wait_time = thread_wait_time
         self.active_schedule_thread: ThreadBase = ThreadBase()
-        self.active_schedule_thread.start(self.__follow_active_schedule_thread)
+
+    def start(self):
+        if not self.active_schedule_thread.is_alive():
+            self.active_schedule_thread.start(self.__follow_active_schedule_thread)
 
     def stop(self):
-        self.active_schedule_thread.stop()
-        
+        if self.active_schedule_thread.is_alive():
+            self.active_schedule_thread.stop()
+
     def set_schedule(self, schedule:dict):
         alias = schedule['alias']
         schedule_idx = self.__get_idx_in_schedules(alias)
@@ -61,7 +69,7 @@ class Scheduler:
         if alias == self.config_scheduler['active_schedule']:
             self.on_active_schedule_changed(alias)
 
-    def set_manual_mode_reset_event(self, manual_mode_reset_event):
+    def set_manual_mode_reset_event(self, manual_mode_reset_event:int|str):
         self.manual_mode_reset_event = manual_mode_reset_event
     
     def __get_idx_in_schedules(self, schedule_alias:str):
@@ -71,7 +79,7 @@ class Scheduler:
             idx += 1
         return -1
 
-    def on_active_schedule_changed(self, active_schedule):
+    def on_active_schedule_changed(self, active_schedule:str):
         self.config_scheduler['active_schedule'] = active_schedule
         # reset manual mode for all devices
         for device in self.__get_devices_in_manual_mode().values():
@@ -92,8 +100,9 @@ class Scheduler:
                 self.current_setpoints = result[2]
 
     def refresh_setpoint(self, device_entity:str):
-        ### Force immediate processing of given device setpoint
-        ### (call this function when some important value has changed in device)
+        """ Force immediate processing of given device setpoint
+           (call this function when some important value has changed in device)
+        """
         if device_entity in self.devices and device_entity in self.current_setpoints:
             # Update the current setpoints so that the schedule thread
             # does not refresh an other device than device_name
@@ -128,14 +137,15 @@ class Scheduler:
     # This method must notify the setpoint of only new devices present in current schedule
     # param new_visible_devices: list of entities
     def on_devices_connect(self, new_visible_devices: list[str]):
-        with self.active_schedule_thread.lock:
-            new_setpoints: dict[str,tuple[float, datetime.datetime]] = {}
-            for entity in new_visible_devices:
-                if entity in self.current_setpoints:
-                    new_setpoints[entity] = self.current_setpoints[entity]
-            # We must comply to the callbacks.apply_devices_setpoints prototype
-            schedule_setpoints = self.__get_controller_setpoints(new_setpoints, True)
-            self.callbacks.apply_devices_setpoints(schedule_setpoints)
+        if self.active_schedule_thread:
+            with self.active_schedule_thread.lock:
+                new_setpoints: dict[str,tuple[float, datetime.datetime]] = {}
+                for entity in new_visible_devices:
+                    if entity in self.current_setpoints:
+                        new_setpoints[entity] = self.current_setpoints[entity]
+                # We must comply to the callbacks.apply_devices_setpoints prototype
+                schedule_setpoints = self.__get_controller_setpoints(new_setpoints, True)
+                self.callbacks.apply_devices_setpoints(schedule_setpoints)
 
     # get the setpoints of devices for given date/time
     # return (status, active_schedule_alias, dict of [device_entity, setpoint)

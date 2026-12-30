@@ -118,6 +118,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
             runtime_data.mqtt_handler.subscribe_new_setpoint_command
         )
         runtime_data.ha_api_wrapper.start()
+        _LOGGER.info("MQTT relay gateway for heating control server started")
     
     return True
 

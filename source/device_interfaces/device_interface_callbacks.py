@@ -3,10 +3,12 @@ __author__      = "Jérôme Cuq"
 from device import *
 
 class DeviceInterfaceCallbacks:
-    ### All the following notification functions must be called on received change on any device
-    ### currently in configuration
-    ### device: the device object that has changed
-    ### value: the new value of the changed parameter. The new value must not be set in the device objet before calling this function
+    """ All the following notification functions must be called on received change on any device
+        currently in configuration
+        device: the device object that has changed
+        value: the new value of the changed parameter. The new value must not be set in the device objet before calling this function
+    """
+    
     def on_device_reachable(self, device:Device, value:bool):
         pass
 

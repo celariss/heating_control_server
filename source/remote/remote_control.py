@@ -56,8 +56,9 @@ class RemoteControl:
             except Exception as exc:
                 self.logger.error(f"exception occured when stoppping {remote.get_name()} remote client interface : {exc}")
 
-    ### return list of all remotes that use the connection client 'client_name'
     def get_remotes_by_client_name(self, client_name:str) -> list[RemoteClientBase]:
+        """ return list of all remotes that use the connection client 'client_name'
+        """
         res:list = []
         for name in self.remotes:
             if self.remotes[name].get_client_name()==client_name:
@@ -69,11 +70,11 @@ class RemoteControl:
         for name in self.remotes:
             self.remotes[name].send_device_data(device)
 
-    def on_client_connect(self, client_name):
+    def on_client_connect(self, client_name:str):
         for remote in self.get_remotes_by_client_name(client_name):
             remote.on_client_connect()
 
-    def on_client_disconnect(self, client_name):
+    def on_client_disconnect(self, client_name:str):
         for remote in self.get_remotes_by_client_name(client_name):
             remote.on_client_disconnect()
 
@@ -85,7 +86,7 @@ class RemoteControl:
         for remote in self.remotes.values():
             remote.on_server_alive(is_alive)
 
-    def on_server_alive_for_client(self, client_name: str, is_alive:bool):
+    def on_server_alive_for_client(self, client_name:str, is_alive:bool):
         for remote in self.get_remotes_by_client_name(client_name):
             remote.on_server_alive(is_alive)
 

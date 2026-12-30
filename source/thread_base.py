@@ -23,9 +23,15 @@ class ThreadBase:
                 self.thread.join()
         self.thread = None
 
-    ### Wait for delay sec (delai is a multiple of 0.2s)
-    ### return False if the thread main loop must end
-    def wait(self, delay:int):
+    def is_alive(self) -> bool:
+        if self.thread:
+            return self.thread.is_alive()
+        return False
+
+    def wait(self, delay:int) -> bool:
+        """ Wait for delay sec (delai is a multiple of 0.2s)
+            return False if the thread main loop must end
+        """
         count = 0.
         while delay>count:
             if not threading.current_thread().is_alive():

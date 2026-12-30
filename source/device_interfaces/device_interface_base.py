@@ -51,5 +51,6 @@ class DeviceInterfaceBase:
     # The implementation is in charge of sending command via DeviceInterfaceCallbacks
     # param_name may be either :
     # - 'setpoint' : param_value must be a float.
-    def set_device_parameter(self, device: device.Device, param_name:str, param_value):
+    # param_value : depends on the protocol
+    def set_device_parameter(self, device: device.Device, param_name:str, param_value:any):
         pass

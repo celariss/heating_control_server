@@ -51,6 +51,10 @@ class ECfgError(Enum):
     # trying to remove a node that is referenced in configuration
     # params : {}
     REFERENCED_NODE = 12
+
+    # too much elements in a list or dictionary
+    #params : {'item'}
+    UNEXPECTED_ITEM = 13
     
     
 
@@ -65,18 +69,19 @@ class CfgError(Exception):
         self.node_path:str = node_path
         self.generic_desc:str = ''
         nodes_desc = self.node_path+("['"+self.node_key+"']" if self.node_key else "")
-        if self.id==ECfgError.EXCEPTION: self.generic_desc = "An Exception has occured : "+str(self.params['exception'])
-        elif self.id==ECfgError.MISSING_FILE: self.generic_desc = "Configuration file is missing : "+str(self.params['filename'])
-        elif self.id==ECfgError.BAD_FILE_CONTENT: self.generic_desc = "Configuration file content is invalid : "+str(self.params['error'])
+        if self.id==ECfgError.EXCEPTION: self.generic_desc = "An Exception has occured : "+str(self.params.get('exception','???'))
+        elif self.id==ECfgError.MISSING_FILE: self.generic_desc = "Configuration file is missing : "+str(self.params.get('filename','???'))
+        elif self.id==ECfgError.BAD_FILE_CONTENT: self.generic_desc = "Configuration file content is invalid : "+str(self.params.get('error','???'))
         elif self.id==ECfgError.MISSING_NODES: self.generic_desc = "Missing mandatory node(s) in <"+nodes_desc+"> : "+str(self.params['missing_children'])
-        elif self.id==ECfgError.BAD_REFERENCE: self.generic_desc = "Reference to a node in <"+nodes_desc+"> that does not exist : "+str(self.params['reference'])
+        elif self.id==ECfgError.BAD_REFERENCE: self.generic_desc = "Reference to a node in <"+nodes_desc+"> that does not exist : "+str(self.params.get('reference','???'))
         elif self.id==ECfgError.EXPECTED_LIST: self.generic_desc = "A list was expected for node <"+nodes_desc+">"
-        elif self.id==ECfgError.DUPLICATE_UNIQUE_KEY: self.generic_desc = "The unique key '"+str(self.params['key'])+"' in node '"+nodes_desc+"' was already declared"
-        elif self.id==ECfgError.EMPTY_LIST: self.generic_desc = "The child node '"+str(self.params['child_node'])+"' in '"+nodes_desc+"' must contain an non empty list"
-        elif self.id==ECfgError.BAD_VALUE: self.generic_desc = "Invalid value for node <"+nodes_desc+"> : "+str(self.params['value'])
-        elif self.id==ECfgError.MISSING_VALUE: self.generic_desc = "A value was expected in list for node <"+nodes_desc+"> : "+str(self.params['value'])
-        elif self.id==ECfgError.CIRCULAR_REF: self.generic_desc = "Circular dependency detected between items "+str(self.params['aliases'])+" in <"+nodes_desc+">"
+        elif self.id==ECfgError.DUPLICATE_UNIQUE_KEY: self.generic_desc = "The unique key '"+str(self.params.get('key','???'))+"' in node '"+nodes_desc+"' was already declared"
+        elif self.id==ECfgError.EMPTY_LIST: self.generic_desc = "The child node '"+str(self.params.get('child_node','???'))+"' in '"+nodes_desc+"' must contain an non empty list"
+        elif self.id==ECfgError.BAD_VALUE: self.generic_desc = "Invalid value for node <"+nodes_desc+"> : "+str(self.params.get('value','???'))
+        elif self.id==ECfgError.MISSING_VALUE: self.generic_desc = "A value was expected in list for node <"+nodes_desc+"> : "+str(self.params.get('value','???'))
+        elif self.id==ECfgError.CIRCULAR_REF: self.generic_desc = "Circular dependency detected between items "+str(self.params.get('aliases','???'))+" in <"+nodes_desc+">"
         elif self.id==ECfgError.REFERENCED_NODE: self.generic_desc = "Can not remove node since it is still referenced : <"+node_path+">"
+        elif self.id==ECfgError.UNEXPECTED_ITEM: self.generic_desc = "Unexpected item found : <"+self.params.get('item', '???')+">"
         else: self.generic_desc = "Unknown error"
         if logger:
             logger.error(self.generic_desc)

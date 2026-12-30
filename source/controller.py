@@ -1,6 +1,6 @@
 __author__      = "Jérôme Cuq"
 
-VERSION = '1.5.0'
+VERSION = '1.5.1'
 
 ## Standalone boilerplate before relative imports 
 # For relative imports to work in Python 3.6
@@ -69,6 +69,9 @@ class Controller(
             :raises CfgError: in case of any error in parameters from configuration file
         """
 
+        if self.configuration is not None:
+            return True
+        
         self.parameters:dict = parameters
         self.logger = logging.getLogger("hcs.controller")
         config_file_path = os.path.join(
@@ -106,7 +109,7 @@ class Controller(
 
         if not self.device_interfaces.start():
             self.stop()
-            return
+            return False
 
         config_scheduler = self.configuration.get_scheduler()
         self.scheduler = Scheduler(config_scheduler,
@@ -116,33 +119,37 @@ class Controller(
         
         if not self.protocols.connect():
             self.stop()
-            return
+            return False
 
         self.lost_devices_detector_thread.start(self.__lost_devices_detector_thread)
 
+        return True
+
 
     def stop(self):
-        if self.configuration:
-            self.logger.info('Stopping everything...')
-            self.device_interfaces.on_server_alive(False)
-            self.device_interfaces.stop()
-            self.lost_devices_detector_thread.stop()
-            self.remote_control.stop()
-            if self.repeater:
-                self.repeater.stop()
-                self.repeater = None
-            if self.scheduler:
-                self.scheduler.stop()
-                self.scheduler = None
-            self.protocols.stop()
-            self.protocols = None
+        if not self.configuration:
+            return
 
-            self.remote_control = None
-            self.configuration = None
-            self.devices = {}
-            self.device_interfaces = None
-            self.logger.info('Server stopped')
-            self.logging_wrapper.close()
+        self.logger.info('Stopping everything...')
+        self.device_interfaces.on_server_alive(False)
+        self.device_interfaces.stop()
+        self.lost_devices_detector_thread.stop()
+        self.remote_control.stop()
+        if self.repeater:
+            self.repeater.stop()
+            self.repeater = None
+        if self.scheduler:
+            self.scheduler.stop()
+            self.scheduler = None
+        self.protocols.stop()
+        self.protocols = None
+
+        self.remote_control = None
+        self.configuration = None
+        self.devices = {}
+        self.device_interfaces = None
+        self.logger.info('Server stopped')
+        self.logging_wrapper.close()
 
 
     def __set_device_parameter(self, device_entity:str, param_name:str, param_value, force_update: bool) -> CfgError:
@@ -211,12 +218,14 @@ class Controller(
     ################################################################################
     # Implementation of SchedulerCallbacks class
     ################################################################################
-    # setpoints :
-    #  - Each key is a device entity, each value a couple (setpoint, isManual) for value
-    #  - a (None, False) value means that the device has no scheduled setpoint
-    #  - a (None, True) means that the device is in manual mode (out of schedule)
-    #  - ALL known devices must have a defined or None setpoint
     def apply_devices_setpoints(self, setpoints: dict[str,tuple[float,bool]]):
+        """
+        setpoints :
+            - Each key is a device entity, each value a couple (setpoint, isManual) for value
+            - a (None, False) value means that the device has no scheduled setpoint
+            - a (None, True) means that the device is in manual mode (out of schedule)
+            - ALL known devices must have a defined or None setpoint
+        """
         self.logger.info("Applying new setpoints : "+self.__format_setpoints(setpoints))
         first = True
         devices:dict = {}
@@ -248,6 +257,8 @@ class Controller(
     # Implementation of ProtocolHandlerCallbacks class
     ################################################################################
     def on_protocol_message(self, protocol_type: str, client_name: str, message):
+        # We start the scheduler on first received message from any protocol client
+        self.scheduler.start()
         self.device_interfaces.on_client_message(protocol_type, client_name, message)
         self.remote_control.on_client_message(client_name, message)
 
@@ -441,7 +452,7 @@ class Controller(
     def get_protocol_type_from_name(self, client_name: str) -> str:
         return self.protocols.get_protocol_type_from_name(client_name)
 
-    def get_client_by_name(self,client_name)-> object:
+    def get_client_by_name(self,client_name:str)-> object:
         return self.protocols.get_protocol_client_by_name(client_name)
 
     def get_scheduler_config(self) -> dict:
@@ -679,7 +690,7 @@ class Controller(
     # Ask for a device parameter change
     # param_name may be either :
     # - 'setpoint' : param_value must be a float.
-    def set_device_parameter(self, remote_name:str, device_name, param_name, param_value, context:any):
+    def set_device_parameter(self, remote_name:str, device_name:str, param_name:str, param_value:any, context:any):
         self.logger.info(f"[from '{remote_name}'] Received a new device parameter for '{device_name}': '{param_name}' = '{param_value}'")
         err:CfgError = None
         device_:Device = self.__find_device_by_name(device_name)

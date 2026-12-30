@@ -63,6 +63,8 @@ class TestServer:
                 assert remote_on_scheduler_topic not in instances[idx].published_messages
                 assert remote_on_devices_topic not in instances[idx].published_messages
                 assert remote_on_entities_topic not in instances[idx].published_messages
+
+        TSHelpers.mqtt_check_devices_consistency(remote_mqtt_instance=instances[remote_client_idx])
     
     def __stop_env(self):
         self.controller.stop()
@@ -253,10 +255,31 @@ class TestServer:
         assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
         check_no_error(caplog, True)
 
-        #We check that a setpoint commnd has been sent to mqtt entity
+        #We check that a setpoint command has been sent to mqtt entity
         topic = 'homeassistant/climate/test-dev-entity#2/new_setpoint'
         assert topic in FakeMQTTClient.instance.published_messages
         assert FakeMQTTClient.instance.published_messages[topic] == '20.0'
+
+        self.__stop_env()
+
+    def test_server_set_setpoint_HA_API(self, test_cleanup, caplog):
+        caplog.set_level(logging.INFO)
+        # Now same thing with HA API
+        self.__start_env("multi_HA_", fake_ha_api=True)
+        self.__after_start_check(clients_nb=3)
+        client_remote:FakeMQTTClient = FakeMQTTClient.get_instance_by_idx(0)
+
+        cmdname = "set_setpoint"
+        params = {"device_name": "Dev2", "setpoint":20.0}
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, remote_mqtt_instance=client_remote)
+        assert remote_response_topic in FakeMQTTClient.instance.published_messages
+        assert '"status": "success"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+        check_no_error(caplog, True)
+
+        # We check that a setpoint command has been sent to mqtt entity
+        assert 'edev2' in FakeHAApiWrapper.instance.received_messages
+        assert FakeHAApiWrapper.instance.received_messages['edev2']['value'] == 20.0
 
         self.__stop_env()
 
@@ -787,10 +810,10 @@ class TestServer:
         self.__stop_env()
 
     def test_multi_clients(self, test_cleanup, caplog):
-            ### The goal here is to test the case when some devices are linked to a specific protocol instance (client)
-            # and other devices are linked to another instance
-            # This tests case will check that all messages are correctly routed in the 2 directions
-            ###
+            """ The goal here is to test the case when some devices are linked to a specific protocol instance (client)
+                and other devices are linked to another instance
+                This tests case will check that all messages are correctly routed in the 2 directions
+            """
             caplog.set_level(logging.INFO)
             self.__start_env('multi1_')
             remote_client_idx = 2
@@ -833,6 +856,7 @@ class TestServer:
             assert len(client2.published_messages) == 1
             assert f"{MQTT_HA_BASE_TOPIC}/edev2/new_setpoint" in  client2.published_messages
             assert client2.published_messages[f"{MQTT_HA_BASE_TOPIC}/edev2/new_setpoint"] == '13.5'
+            
 
             # Checking that a message sent by "client1" and "client2" servers for all devices are routed toward "remote" client
             client1.published_messages.clear()
@@ -850,6 +874,7 @@ class TestServer:
             assert len(client_remote.published_messages) == 1
             assert f"{remote_devices_state_topic}/Dev3" in client_remote.published_messages
             assert '"setpoint": 14.5' in client_remote.published_messages[f"{remote_devices_state_topic}/Dev3"]
+            assert self.controller.devices['mqtt_1.edev2'].setpoint == 14.5
 
             # checking that a message sent by "remote" client is routed to the right broker
             client1.published_messages.clear()

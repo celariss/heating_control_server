@@ -70,6 +70,7 @@ class TestScheduler_inheritance:
                         'setpoint_change',
                         0.2,
                         True)
+        scheduler.start()
         
         scheduler.set_test_date(datetime.datetime.fromisoformat(start_date))
         

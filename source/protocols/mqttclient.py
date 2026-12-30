@@ -20,28 +20,25 @@ from thread_base import ThreadBase
 
 class MQTTClient:
     # If userdata is not provided (None), it will be set to current instance of MQTTClient on any callback calling
-    def __init__(self, clientid, broker, port, user, pwd, transport = "websockets", userdata = None, clean_session=True, ssl = True, mqtt_version = '3'):
+    def __init__(self, clientid:str, broker:str, port:int, user:str, pwd:str, transport:str = "websockets", userdata:any = None, clean_session:bool=True, ssl:bool = True, mqtt_version:str = '3'):
         self.logger: logging.Logger = logging.getLogger('hcs.mqtt')
-        self.clientid = clientid
-        self.user = user
-        self.pwd = pwd
-        self.transport = transport
-        self.broker = broker
-        self.port = port
-        self.protocol = None
+        self.clientid:str = clientid
+        self.user:str = user
+        self.pwd:str = pwd
+        self.transport:str = transport
+        self.broker:str = broker
+        self.port:int = port
         self.paho_client:mqtt.Client = None
-        self.ssl = ssl
+        self.ssl:bool = ssl
+        self.userdata:any = self
         if userdata:
-            self.userdata = userdata
-        else:
-            self.userdata = self
+            self.userdata = userdata    
+        self.protocol:mqtt.MQTTProtocolVersion = mqtt.MQTTv311
+        self.version:str = '3'        
         if mqtt_version == '5':
             self.protocol = mqtt.MQTTv5
             self.version = '5'
-            clean_session = None
-        else:
-            self.protocol = mqtt.MQTTv311
-            self.version = '3'
+            clean_session = None           
         if self.protocol:
             self.paho_client = mqtt.Client(
                 client_id=f"{self.clientid}#{random.Random().randrange(10000,99999)}",
@@ -63,7 +60,13 @@ class MQTTClient:
     # on_message(paho_client, userdata, message)
     # on_publish(paho_client, userdata, mid, reason_code, properties)
     # on_connect_fail(client, userdata)
-    def set_callbacks(self, on_connect=None, on_disconnect=None, on_subscribe=None, on_message=None, on_publish=None, on_connect_fail=None):
+    def set_callbacks(self,
+            on_connect:callable=None,
+            on_disconnect:callable=None,
+            on_subscribe:callable=None,
+            on_message:callable=None,
+            on_publish:callable=None,
+            on_connect_fail:callable=None):
         self.paho_client.on_connect = on_connect
         self.paho_client.on_disconnect = on_disconnect
         self.paho_client.on_subscribe = on_subscribe

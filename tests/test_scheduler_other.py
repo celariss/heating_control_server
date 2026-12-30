@@ -113,6 +113,7 @@ class TestSchedulerOther:
                         manual_mode_reset_event,
                         0.2,
                         False)
+        scheduler.start()
         
         scheduler.active_schedule_thread.join()
         scheduler = None
@@ -173,6 +174,7 @@ class TestSchedulerOther:
                         manual_mode_reset_event,
                         0.2,
                         False)
+        scheduler.start()
         
         scheduler.active_schedule_thread.join()
         scheduler = None

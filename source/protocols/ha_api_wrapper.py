@@ -23,7 +23,7 @@ class HAHelpers:
     async def call_sync_func_outside_ha(
         hass:HomeAssistant,
         wait:bool,
-        job_end_func:Callable,
+        job_end_func:Callable[[asyncio.Future], None],
         sync_func: Callable[..., Coroutine[Any, Any, Any]],
         *args: Any,
         **kwargs: Any,
@@ -76,9 +76,10 @@ class HAHelpers:
             # call_soon_threadsafe only accepts *args, so we use partial for **kwargs
             hass.loop.call_soon_threadsafe(partial(sync_func, *args, **kwargs))
 
-    def register_unload_callback(config_entry, callback, logger, name):
-        ### This is a helper that send explicit logs in case of any error during async_unload_entry() execution
-        ### To use it, replace any call to config_entry.async_on_unload() by HAHelpers.register_unload_callback() ###
+    def register_unload_callback(config_entry, callback:Callable[[], Any], logger, name):
+        """ This is a helper that send explicit logs in case of any error during async_unload_entry() execution
+            To use it, replace any call to config_entry.async_on_unload() by HAHelpers.register_unload_callback()
+        """
         def traced_callback():
             logger.info(f"[UNLOAD] start unloading of {name}")
 
@@ -98,7 +99,7 @@ class HAHelpers:
 class HAApiWrapper:
     """ This class makes a bridge between Home Assistant API and HADeviceInterface """
 
-    def __init__(self, hass_instance:HomeAssistant, config_entry:ConfigEntry, logger:logging.Logger, on_climate_change_async:function, on_ha_started_async:function = None, start_delai_sec:float = 0):
+    def __init__(self, hass_instance:HomeAssistant, config_entry:ConfigEntry, logger:logging.Logger, on_climate_change_async:Callable[[str,any,any], any], on_ha_started_async:Callable[[], any] = None, start_delai_sec:float = 0):
         self.logger:logging.Logger = logger
         self.on_climate_change_async = on_climate_change_async
         self.on_ha_started_async = on_ha_started_async
@@ -112,7 +113,6 @@ class HAApiWrapper:
             if self.hass and self.config_entry:
                 self.logger.info("Connecting to HA...")
                 HAHelpers.call_sync_func_in_ha(self.hass, self.__start)
-                self.running = True
             else:
                 self.logger.error("could not get HomeAssistant objects. Please define 'hass_instance' and 'config_entry' in parameters when calling controller.start()")
 
@@ -127,6 +127,7 @@ class HAApiWrapper:
     def __start(self):
         if self.config_entry:
             self.logger.info('Connexion to Home Assistant API : SUCCESS')
+            self.running = True
             # Wait for HA to be fully started before executing __on_ha_started
             # or execute it immediatly if HA is already started
             self.config_entry.async_on_unload(
@@ -153,7 +154,7 @@ class HAApiWrapper:
                 )
             except Exception as exc:
                 if self.running:
-                    self.logger.error(f"exception occured in HAApiWrapper.__send_setpoint()")
+                    self.logger.error(f"exception occured in HAApiWrapper.__send_setpoint(): {exc}")
 
     async def __on_ha_started(self, hass:HomeAssistant):
         if self.running:

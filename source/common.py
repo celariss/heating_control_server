@@ -3,10 +3,12 @@ __author__      = "Jérôme Cuq"
 import datetime as dt
 import logging
 
-### each key in list can be either :
-### - a tuple (key:str, noneAllowed:bool) : the key must exists, noneAllowed indicates if None is allowed has given key value
-### - a mandatory key name : the key must exists and have a actual value (not None)
+
 def get_missing_mandatories(dico:dict, keys_list:list) -> list:
+    """ each key in list can be either :
+        - a tuple (key:str, noneAllowed:bool) : the key must exists, noneAllowed indicates if None is allowed has given key value
+        - a mandatory key name : the key must exists and have a actual value (not None)
+    """
     result = []
     for item in keys_list:
         if isinstance(item,tuple):

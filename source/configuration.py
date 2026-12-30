@@ -30,6 +30,7 @@ class Configuration:
     def load(self):
         """
         :raises CfgError: in case of any error in configuration file
+        :raised OSError: in case of open file error
         """
 
         save:bool = False
@@ -71,10 +72,12 @@ class Configuration:
             self.__save()
 
     def __save(self):
+        """ :raised OSError """
         if self.auto_save:
             self.save()
 
     def save(self):
+        """ :raised OSError """
         self.logger.info("Saving configuration file '"+self.config_filename+"'")
         self.configdata['version'] = self.format_version
         # Before saving, we must convert back all dates in scheduler config
@@ -89,7 +92,7 @@ class Configuration:
     ########################################################################################
     # Get methods
     ########################################################################################
-    def get_device_lost_delay(self):
+    def get_device_lost_delay(self) -> int:
         return self.settings['controller']['lost_device_delay_hour']
 
     def get_auto_discovery(self) -> list[dict]:
@@ -103,7 +106,10 @@ class Configuration:
     def get_scheduler_init_delai(self) -> int:
         return self.settings['scheduler']['init_delay_sec']
     
-    def get_scheduler_manual_mode_reset_event(self):
+    def get_scheduler_manual_mode_reset_event(self) -> str|int:
+        """ return the manual mode reset event/time
+            May be either an int (number of hours before going back to scheduled value) 
+            or a string among ['timeslot_change', 'setpoint_change'] """
         return self.get_scheduler()['settings']['manual_mode_reset_event']
     
     def get_protocols(self) -> dict:
@@ -112,12 +118,14 @@ class Configuration:
         else:
             return {}
 
-    def get_protocol_by_name(self, name:str) -> dict | None:
+    def get_protocol_by_name(self, name:str) -> tuple[str,dict] | None:
+        """ look for the protocol with given name
+            return (protocol_type, protocol_dict) if found, else None """
         protocols:dict = self.get_protocols()
-        for protocol in protocols.values():
-            for client in protocol:
+        for prot_type in protocols:
+            for client in protocols[prot_type]:
                 if 'name' in client and client['name'] == name:
-                    return protocol
+                    return (prot_type, protocols[prot_type])
         return None
 
     def get_devices(self)->dict:
@@ -141,7 +149,7 @@ class Configuration:
         return self.configdata['scheduler']['schedules']
 
     ### return None if given name is not a known schedule
-    def get_schedule(self, schedule_name) -> dict|None:
+    def get_schedule(self, schedule_name:str) -> dict|None:
         for schedule in self.get_schedules():
             if schedule['alias'] == schedule_name:
                 return schedule
@@ -192,9 +200,10 @@ class Configuration:
         if not device:
             return CfgError(ECfgError.BAD_REFERENCE, '/devices', None, {'reference':device_name}, self.logger)
         if self.__get_device_by_entity(entity):
-            return CfgError(ECfgError.DUPLICATE_UNIQUE_KEY, '/devices.entity', None, {'key':entity}, self.logger)
-        if not self.get_protocol_by_name(protocol_name):
-            return CfgError(ECfgError.BAD_REFERENCE, '/devices', None, {'reference':protocol_name}, self.logger)
+            return CfgError(ECfgError.DUPLICATE_UNIQUE_KEY, '/devices/entity', None, {'key':entity}, self.logger)
+        protocol = self.get_protocol_by_name(protocol_name)
+        if not protocol:
+            return CfgError(ECfgError.BAD_REFERENCE, '/protocols/name', None, {'reference':protocol_name}, self.logger)
         device['entity'] = entity
         device['protocol']['params'] = protocol_params
         device['protocol']['name'] = protocol_name
@@ -252,7 +261,7 @@ class Configuration:
             return CfgError(ECfgError.DUPLICATE_UNIQUE_KEY, '/devices', None, {'key':new_name}, self.logger)
         return None
     
-    def set_scheduler_manual_mode_reset_event(self, value) -> CfgError|None:
+    def set_scheduler_manual_mode_reset_event(self, value:str|int) -> CfgError|None:
         #save = self.get_scheduler_manual_mode_reset_event()
         self.get_scheduler()['settings']['manual_mode_reset_event'] = value
         CfgError = self.__verify_scheduler_config()
@@ -339,7 +348,7 @@ class Configuration:
         self.__save()
         return None
 
-    def set_active_schedule(self, schedule_name) -> CfgError|None:
+    def set_active_schedule(self, schedule_name:str) -> CfgError|None:
         if schedule_name=='':
             self.get_scheduler()['active_schedule'] = None
         else:
@@ -699,7 +708,7 @@ class Configuration:
             return dico[param]
         return default_value
 
-    def get_dict_values_from_path(dico, list_path) -> list:
+    def get_dict_values_from_path(dico:list|dict, list_path:list[str]) -> list:
         while len(list_path)>0:
             if isinstance(dico,list):
                 result = []
@@ -716,7 +725,7 @@ class Configuration:
                     return []
         return [dico]
 
-    def listofdict_2_dict(listofdict) -> dict:
+    def listofdict_2_dict(listofdict:list[dict]) -> dict:
         dict = {}
         for item in listofdict:
             name = list(item.keys())[0]
@@ -772,7 +781,7 @@ class Configuration:
             pass
         return result
 
-    def __convert_schedule_dates_from_string(self, schedule) -> CfgError|None:
+    def __convert_schedule_dates_from_string(self, schedule:dict) -> CfgError|None:
         timeslots = Configuration.get_dict_values_from_path(schedule, ['schedule_items', 'timeslots_sets', 'timeslots'])
         timeslots.extend(Configuration.get_dict_values_from_path(schedule, ['schedule_items', 'timeslots_sets', 'timeslots_A']))
         timeslots.extend(Configuration.get_dict_values_from_path(schedule, ['schedule_items', 'timeslots_sets', 'timeslots_B']))
@@ -785,12 +794,13 @@ class Configuration:
                     time_slot['start_time'] = start_time
         return None
 
-    def __convert_schedule_dates_to_string(schedule):
+    def __convert_schedule_dates_to_string(schedule:dict):
+        """ convert all dates in given schedule from datetime to iso string """
         timeslots = Configuration.get_dict_values_from_path(schedule, ['schedule_items', 'timeslots_sets', 'timeslots'])
         timeslots.extend(Configuration.get_dict_values_from_path(schedule, ['schedule_items', 'timeslots_sets', 'timeslots_A']))
         timeslots.extend(Configuration.get_dict_values_from_path(schedule, ['schedule_items', 'timeslots_sets', 'timeslots_B']))
-        for schedule in timeslots:
-            for time_slot in schedule:
+        for schedule_ts in timeslots:
+            for time_slot in schedule_ts:
                 if 'start_time' in time_slot:
                     if isinstance(time_slot['start_time'], datetime.time):
                         time_slot['start_time'] = time_slot['start_time'].isoformat()
@@ -886,7 +896,8 @@ class Configuration:
 
         return save
 
-    def __get_schedule_index(self, schedule_name) -> int:
+    def __get_schedule_index(self, schedule_name:str) -> int:
+        """ return the index of given schedule in schedules, or -1 if not found """
         i = 0
         for schedule in self.get_schedules():
             if schedule['alias'] == schedule_name:
@@ -896,7 +907,7 @@ class Configuration:
 
     # Replace a schedule by name, without any integrity control
     # @param createIfNew Add a new schedule in case the given schedule does not exist yet
-    def __set_schedule(self, name, scheduleConfig:dict, createIfNew:bool):
+    def __set_schedule(self, name:str, scheduleConfig:dict, createIfNew:bool):
         idx = self.__get_schedule_index(name)
         if idx>=0:
             self.get_schedules()[idx] = scheduleConfig
@@ -912,7 +923,7 @@ class Configuration:
             idx += 1
         return False
     
-    def __find_temperature_set(self, tempset_name, schedule:dict) -> dict|None:
+    def __find_temperature_set(self, tempset_name:str, schedule:dict) -> dict|None:
         if schedule:
             if 'temperature_sets' in schedule:
                 for tempset in schedule['temperature_sets']:

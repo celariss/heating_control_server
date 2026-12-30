@@ -9,13 +9,14 @@ To do it, you need :
 - An access to the HA config folder (it is a folder shared by HA)
 
 ## Install the mosquitto MQTT Broker add-on
-The server needs a MQTT broker instance to connect to. To activate Mosquitto broker inside HA, do the following :
+The server needs a MQTT broker instance to connect to flutter App. You can use any broker, but activating Mosquitto broker inside HA is the simpliest way.
+To install it, do the following :
 - Install the mosquitto broker add-on from the add-ons section of HA parameters
 - Declare the user 'mqtt' (or any other!) in HA settings and choose his password wisely
 > Detailed instructions can be found online...
 
-## Install the add-on using install.py
-To install the server as a add-on (custom component) on your Home Assistant instance, the easier way is to use the install script.
+## Install the heating control custom integration using install.py
+To install the server as an integration (custom component) on your Home Assistant instance, the easier way is to use the install script.
 
 #### 1. Install third-party python libraries
 ```sh
@@ -78,7 +79,7 @@ You just have to update the MQTT parameters in « protocols/mqtt » section :
       ssl:    false
   ```
 
-#### 2. Install the add-on
+#### 2. Install the custom component
 
 You must have access to the « `config` » shared folder of your HA instance :
 
@@ -115,6 +116,12 @@ HOME_ASSISTANT
                 └───remote
                         ... some py files
 ```
+
+#### 3. Activate the custom component inside Home Assistant
+1. Go to the "Settings" section in left panel of the HA GUI
+2. Under "Devices & services", click on "Add integration"
+3. Type "Heating Control Server" in the search field
+4. Click the "+" button on the right of "Heating Control Server" integration
 
 [//]: # (These are reference links used in the body of this note and get stripped out when the markdown processor does its job. There is no need to format nicely because it shouldn't be seen. Thanks SO - http://stackoverflow.com/questions/4823468/store-comments-in-markdown-syntax)
 
