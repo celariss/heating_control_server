@@ -71,6 +71,22 @@ def config_step(flowObject : config_entries.ConfigFlow, user_input, initial_conf
         errors=errors
     )
 
+def build_options_schema(options=None) -> vol.Schema:
+    if options is None:
+        options = {}
+
+    return vol.Schema({
+        vol.Required(
+            CONF_MQTT_RELAY,
+            default=options.get(CONF_MQTT_RELAY, False),
+        ): bool,
+
+        vol.Required(
+            CONF_SERVER_ENABLED,
+            default=options.get(CONF_SERVER_ENABLED, True),
+        ): bool,
+    })
+
 """
 HA Entry point for configuration/options process
 """
@@ -84,17 +100,20 @@ class HCSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # TBD
 
     async def async_step_user(self, user_input=None):
-        """Handle config flow initial step.
-        This goes through the steps to take the user through the setup process.
-        Using this it is possible to update the UI and prompt for additional
-        information."""
-        _LOGGER.debug("%s.HCSConfigFlow.async_step_user()",DOMAIN)
-
-        # Allow the use of only one heating control server in HA
         if self._async_current_entries():
             return self.async_abort(reason="single_instance_allowed")
 
-        return config_step(self, user_input, True)
+        if user_input is not None:
+            return self.async_create_entry(
+                title=TITLE,
+                data={},
+                options=user_input,
+            )
+
+        return self.async_show_form(
+            step_id="user",
+            data_schema=build_options_schema(),
+        )
 
     @staticmethod
     @callback
@@ -106,29 +125,15 @@ class HCSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class HCSOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input=None):
-        """Manage integration options."""
-
         if user_input is not None:
             return self.async_create_entry(
                 title="",
                 data=user_input,
             )
 
-        options = self.config_entry.options
-
-        schema = vol.Schema({
-            vol.Required(
-                CONF_MQTT_RELAY,
-                default=options.get(CONF_MQTT_RELAY, False),
-            ): bool,
-
-            vol.Required(
-                CONF_SERVER_ENABLED,
-                default=options.get(CONF_SERVER_ENABLED, True),
-            ): bool,
-        })
-
         return self.async_show_form(
             step_id="init",
-            data_schema=schema,
+            data_schema=build_options_schema(
+                self.config_entry.options
+            ),
         )

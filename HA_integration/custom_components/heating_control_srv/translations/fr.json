@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Heating Control Server",
+        "description": "Ajouter une instance du serveur de chauffage.",
+        "data": {
+          "mqtt_relay": "Relais MQTT",
+          "server_enabled": "Exécution du serveur de chauffage"
+        },
+        "data_description": {
+          "mqtt_relay": "Active le relais des états et commandes via MQTT.",
+          "server_enabled": "Active l'exécution locale du serveur de chauffage."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Une seule instance est autorisée."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Heating Control Server",
+        "description": "Configuration des fonctions du serveur",
+        "data": {
+          "mqtt_relay": "Relais MQTT",
+          "server_enabled": "Exécution du serveur de chauffage"
+        },
+        "data_description": {
+          "mqtt_relay": "Active le relais des états et des commandes de chauffage via MQTT à destination d'un serveur de contrôle du chauffage distant",
+          "server_enabled": "Active l'exécution locale du serveur de contrôle du chauffage."
+        }
+      }
+    }
+  }
+}

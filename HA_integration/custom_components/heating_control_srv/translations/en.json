@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Heating Control Server",
+        "description": "Add a heating control server instance.",
+        "data": {
+          "mqtt_relay": "MQTT relay",
+          "server_enabled": "Heating control server"
+        },
+        "data_description": {
+          "mqtt_relay": "Enable the MQTT relay for heating states and commands.",
+          "server_enabled": "Enable the heating control server."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Only one instance is allowed."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Server configuration",
+        "description": "Configure server features.",
+        "data": {
+          "mqtt_relay": "MQTT relay",
+          "server_enabled": "Heating control server"
+        },
+        "data_description": {
+          "mqtt_relay": "Enable the MQTT relay for heating states and commands.",
+          "server_enabled": "Enable the heating control server."
+        }
+      }
+    }
+  }
+}
