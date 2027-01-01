@@ -21,6 +21,9 @@ def get_missing_mandatories(dico:dict, keys_list:list) -> list:
             result.append(key)
     return result
 
+def clean_name_string(name:str) -> str:
+    return name.strip(' \t"\'')
+
 def is_int_in_range(value:int, min:int=None, max:int=None) -> bool:
     if (min != None) and (min>value): return False
     if (max != None) and (max<value): return False

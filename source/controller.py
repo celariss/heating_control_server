@@ -479,6 +479,7 @@ class Controller(
 
     def set_device_name(self, remote_name:str, old_name:str, new_name:str, context:any):
         self.logger.info("[from '"+remote_name+"'] Received name change for a device : '"+old_name+"' -> '"+new_name+"'")
+        new_name = common.clean_name_string(new_name)
         err:CfgError = self.configuration.change_device_name(old_name, new_name)
         if not err:
             # We update the device
@@ -501,6 +502,7 @@ class Controller(
     def add_device(self, remote_name:str, name:str, srventity:str, context:any):
         self.logger.info("[from '"+remote_name+"'] Received new device '"+name+"' with entity '"+srventity+"'")
         err:CfgError = None
+        name = common.clean_name_string(name)
         if not srventity in self.discovered_devices:
             err = CfgError(ECfgError.BAD_REFERENCE, '/entities', None, {'reference':srventity}, self.logger)
         else:
@@ -526,6 +528,7 @@ class Controller(
         self.logger.info("[from '"+remote_name+"'] Received device server entity change request for device '"+name+"' with new entity '"+new_srventity+"'")
         new_device:Device = None
         err:CfgError = None
+        name = common.clean_name_string(name)
         device:Device = self.__find_device_by_name(name)
         if not device:
             err = CfgError(ECfgError.BAD_REFERENCE, '/devices', None, {'reference':name}, self.logger)
@@ -578,6 +581,10 @@ class Controller(
 
     def set_schedule(self, remote_name:str, schedule:dict, context:any):
         self.logger.info("[from '"+remote_name+"'] Received schedule '"+Configuration.get(schedule, 'alias','no-name')+"'")
+        schedule_alias = Configuration.get(schedule, 'alias', None)
+        if schedule_alias:
+            if not self.configuration.get_schedule(schedule_alias):
+                schedule['alias'] = common.clean_name_string(schedule['alias'])
         err:CfgError = self.configuration.set_schedule(schedule)
         if not err:
             self.remote_control.on_server_response(remote_name, context, 'success')
@@ -619,6 +626,7 @@ class Controller(
 
     def set_temperature_set_name(self, remote_name:str, old_name:str, new_name:str, schedule_name:str, context:any):
         self.logger.info("[from '"+remote_name+"'] Received name change for a temperature set (schedule:'"+schedule_name+"')")
+        new_name = common.clean_name_string(new_name)
         err:CfgError = self.configuration.change_temperature_set_name(old_name, new_name, schedule_name)
         if not err:
             self.remote_control.on_server_response(remote_name, context, 'success')
@@ -631,6 +639,7 @@ class Controller(
 
     def set_schedule_name(self, remote_name:str, old_name:str, new_name:str, context:any):
         self.logger.info("[from '"+remote_name+"'] Received name change for a schedule : '"+old_name+"' -> '"+new_name+"'")
+        new_name = common.clean_name_string(new_name)
         err:CfgError = self.configuration.change_schedule_name(old_name, new_name)
         if not err:
             self.remote_control.on_server_response(remote_name, context, 'success')
@@ -643,6 +652,7 @@ class Controller(
 
     def set_schedule_properties(self, remote_name:str, name:str, new_name:str, parent:str, context:any):
         self.logger.info("[from '"+remote_name+"'] Received properties change for a schedule : '"+name+"' -> '"+new_name+"', '"+parent+"'")
+        new_name = common.clean_name_string(new_name)
         err:CfgError = self.configuration.change_schedule_properties(name, new_name, parent)
         if not err:
             self.remote_control.on_server_response(remote_name, context, 'success')

@@ -47,9 +47,11 @@ class FakeMQTTClient:
             return instances[idx]
         return None
 
-    def send_remote_client_fake_message(cmdname:str, params:dict, topic:str, remote_mqtt_instance=None):
-        msg = '{ "command": "'+cmdname+'", "params": '+json.dumps(params, default=str)+' }'
-        FakeMQTTClient.send_fake_message_raw(msg, topic, mqtt_instance=remote_mqtt_instance)
+    def send_remote_client_fake_message(cmdname:str, params:dict, topic:str, cid:str=None, remote_mqtt_instance=None):
+        msg = { "command": cmdname, "params": params }
+        if cid:
+            msg['cid'] = cid
+        FakeMQTTClient.send_fake_message_raw(json.dumps(msg, default=str), topic, mqtt_instance=remote_mqtt_instance)
 
     def send_fake_message_raw(msg:str, topic:str, encode:bool=True, mqtt_instance=None):
         if not mqtt_instance:

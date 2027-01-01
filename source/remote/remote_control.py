@@ -123,6 +123,6 @@ class RemoteControl:
             remote.on_discovered_devices(devices)
 
     def on_server_response(self, remote_name:str, context:any, status:str, error:dict=None):
-        self.logger.info("Sending server response to remote '"+remote_name+"' : status="+status+", cmd="+context+(", error="+str(error) if error else ""));
+        self.logger.info(f"Sending server response to remote '{remote_name}' : status='{status}'', cmd='{context}', error='{str(error) if error else ''}'")
         if remote_name in self.remotes:
             self.remotes[remote_name].on_server_response(context, status, error)

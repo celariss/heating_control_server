@@ -1,4 +1,8 @@
 [run]
 branch = True
 source_dirs = source/
-omit = tests/*
+omit =
+    tests/*
+    *_callbacks.py
+    main.py
+    *_base.py

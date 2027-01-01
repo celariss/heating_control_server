@@ -123,7 +123,7 @@ class TestServer:
             assert remote_response_topic in FakeMQTTClient.instance.published_messages
             assert '"status": "failure"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
             assert '"cmd": "'+cmdname+'"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
-            assert '"id": "MISSING_NODES"' in FakeMQTTClient.instance.published_messages[remote_response_topic]
+            assert '"id": "MISSING_NODES"' in FakeMQTTClient.instance.published_messages[remote_response_topic], f"command={cmdname}"
 
         # Special case : "set_devices_order" and "set_schedules_order" expect a list
         cmdlist = ["set_devices_order", "set_schedules_order"]
@@ -809,7 +809,7 @@ class TestServer:
 
         self.__stop_env()
 
-    def test_multi_clients(self, test_cleanup, caplog):
+    def test_multi_servers(self, test_cleanup, caplog):
             """ The goal here is to test the case when some devices are linked to a specific protocol instance (client)
                 and other devices are linked to another instance
                 This tests case will check that all messages are correctly routed in the 2 directions
@@ -876,7 +876,6 @@ class TestServer:
             assert '"setpoint": 14.5' in client_remote.published_messages[f"{remote_devices_state_topic}/Dev3"]
             assert self.controller.devices['mqtt_1.edev2'].setpoint == 14.5
 
-            # checking that a message sent by "remote" client is routed to the right broker
             client1.published_messages.clear()
             client2.published_messages.clear()
             client_remote.published_messages.clear()
@@ -884,3 +883,51 @@ class TestServer:
             check_no_error(caplog, True)
 
             self.__stop_env()
+
+    def test_multi_clients(self, test_cleanup, caplog):
+        """ The goal here is to test the case when several remote clients are connected
+            This tests case will check that all request response from the server reach the right client
+        """
+        caplog.set_level(logging.INFO)
+        self.__start_env('multi1_')
+        remote_client_idx = 2
+        # 3 clients declared in config : "mqtt_1", "mqtt_2" and "remote"
+        self.__after_start_check(clients_nb=3, remote_client_idx=remote_client_idx)
+
+        interface:MQTTDeviceInterface = self.controller.device_interfaces.interfaces['mqtt']
+        # 3 devices : Dev1 and Dev3 are connected to "mqtt_1" client, Dev3 and Dev4 are connected to "mqtt_2"
+        assert len(interface.devices) == 4
+
+        # We get the 3 clients
+        client1:FakeMQTTClient = FakeMQTTClient.get_instance_by_idx(0)
+        client2:FakeMQTTClient = FakeMQTTClient.get_instance_by_idx(1)
+        client_remote:FakeMQTTClient = FakeMQTTClient.get_instance_by_idx(remote_client_idx)
+        client_remote.published_messages.clear()
+
+        # Checking that a message sent by remote client without clientid is answered by a generic response for all clients
+        cmdname = "set_setpoint"
+        params = {"device_name":"Dev1", "setpoint":"12.5"}
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, remote_mqtt_instance=client_remote)
+        assert remote_response_topic in client_remote.published_messages
+        assert '"status": "success"' in client_remote.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in client_remote.published_messages[remote_response_topic]
+        assert '"cid"' not in client_remote.published_messages[remote_response_topic]
+        client_remote.published_messages.clear()
+
+        # Checking that a message sent by remote client with a clientid is answered by a response for only the given clientis
+        cmdname = "set_setpoint"
+        params = {"device_name":"Dev1", "setpoint":"12.5"}
+        clientid = '#001'
+        FakeMQTTClient.send_remote_client_fake_message(cmdname, params, remote_cmd_topic, cid=clientid, remote_mqtt_instance=client_remote)
+        assert remote_response_topic in client_remote.published_messages
+        assert '"status": "success"' in client_remote.published_messages[remote_response_topic]
+        assert '"cmd": "'+cmdname+'"' in client_remote.published_messages[remote_response_topic]
+        assert '"cid": "'+clientid+'"' in client_remote.published_messages[remote_response_topic]
+
+        client1.published_messages.clear()
+        client2.published_messages.clear()
+        client_remote.published_messages.clear()
+
+        check_no_error(caplog, True)
+
+        self.__stop_env()

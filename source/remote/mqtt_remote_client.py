@@ -112,7 +112,7 @@ class MQTTRemoteClient(RemoteClientBase):
         self.logger.debug(f"MQTTRemoteClient.on_client_message({message.payload})")
         if isinstance(message, mqtt.MQTTMessage):
             command:str = '-'
-            context = command
+            context = {'command':'-', 'params':{}}
             try:
                 if message.topic.startswith(self.send_device_states_base_topic+'/'):
                     if message.payload != '':
@@ -134,9 +134,9 @@ class MQTTRemoteClient(RemoteClientBase):
                         data = {}
                     err = self.__check_dico(self.receive_topic, data, ['command', 'params'])
                     if not err:
+                        context = data
                         command = data['command']
                         params = data['params']
-                        context = command
 
                         if command == 'set_setpoint' and not (err:=self.__check_dico(command, params, ['setpoint', 'device_name'])):
                             floatData = common.toFloat(
@@ -234,10 +234,13 @@ class MQTTRemoteClient(RemoteClientBase):
 
     def on_server_response(self, context:any, status: str, error: dict = None):
         topic = self.send_command_response_topic
+        ctxdata:dict = context
+        data ={'cmd':ctxdata['command'], 'status': status}
+        if 'cid' in ctxdata:
+            data['cid'] = ctxdata['cid']
         if error:
-            data_json = json.dumps({'cmd':context, 'status': status, 'error': error}, default=str)
-        else:
-            data_json = json.dumps({'cmd':context, 'status': status}, default=str)
+            data['error'] = error
+        data_json = json.dumps(data, default=str)
         self.__publish(data_json, topic, "send server response", retain=False, qos=1)
 
 

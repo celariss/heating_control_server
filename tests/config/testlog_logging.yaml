@@ -1,0 +1,32 @@
+# see https://docs.python.org/3/library/logging.config.html
+# and https://docs.python.org/3/library/logging.config.html#logging.config.dictConfig
+version: 1
+disable_existing_loggers: false
+formatters:
+  hcs_simple:
+    format: '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+handlers:
+  hcs_console:
+    class: logging.StreamHandler
+    level: DEBUG
+    formatter: hcs_simple
+    stream: ext://sys.stdout
+  hcs_file_handler:
+    # see https://docs.python.org/3/library/logging.handlers.html#logging.handlers.RotatingFileHandler
+    class: logging.handlers.RotatingFileHandler
+    mode: w
+    level: DEBUG
+    formatter: hcs_simple
+    filename: heating_ctrl_srv.log
+    mode: w
+    maxBytes: 10485760 # 10MB
+    backupCount: 20
+    encoding: utf8
+loggers:
+  hcs:
+    level: INFO
+    handlers: [hcs_console]
+    propagate: false
+#root:
+#  level: DEBUG
+#  handlers: [console]

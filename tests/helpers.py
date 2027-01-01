@@ -26,7 +26,7 @@ def cmp_list(list1:list, list2:list) -> bool:
 def check_no_error(caplog:pytest.LogCaptureFixture, check_non_empty_logs:bool):
     assert check_non_empty_logs==False or len(caplog.records) > 0
     for record in caplog.records:
-        assert record.levelname != "ERROR"
+        assert record.levelname != "ERROR", record.exc_text
 
 def find_first_error(caplog:pytest.LogCaptureFixture) -> logging.LogRecord:
     for record in caplog.records:

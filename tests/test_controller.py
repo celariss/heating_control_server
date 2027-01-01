@@ -11,3 +11,8 @@ class TestController:
         controller.start()
         controller.stop()
         check_no_error(caplog, True)
+
+    def test_controller_logger(self):
+        controller = Controller(config_path, 'testlog_')
+        controller.start()
+        controller.stop()

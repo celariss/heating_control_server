@@ -40,20 +40,22 @@ class CommandRepeater:
             self.logger.debug(f"Adding repeat command for <{cmdId}>, device {devname}")
             self.commands[cmdId] = PendingCommand(entity, devname, command, maxrepeat, callback, args)
 
-    def getCommand(self, entity:str, command:str) -> PendingCommand:
+    def getCommand(self, entity:str, command:str) -> PendingCommand|None:
         with self.repeat_thread.lock:
             cmdId:str = CommandRepeater.__get_cmd_id(entity,command)
             if cmdId in self.commands:
                 return self.commands[cmdId]
         return None
 
-    def removeCommand(self, entity:str, command:str):
+    def removeCommand(self, entity:str, command:str) -> bool:
         """ Remove a repeat command if actually in repeater """
         with self.repeat_thread.lock:
             cmdId:str = CommandRepeater.__get_cmd_id(entity,command)
             if cmdId in self.commands:
                 self.logger.debug(f"Removing repeat command for <{cmdId}>, device {self.commands[cmdId].devname}")
                 self.commands.pop(cmdId)
+                return True
+        return False
 
     def removeAllCommands(self, entity:str):
         to_delete:list = []
@@ -73,7 +75,7 @@ class CommandRepeater:
             for cmdId in self.commands:
                 if self.commands[cmdId].devname == old_name:
                     self.logger.debug(f"Renaming device in repeat command <{cmdId}> :  {self.commands[cmdId].devname} => {new_name}")
-                    self.commands[cmdId].devname == new_name
+                    self.commands[cmdId].devname = new_name
 
     def repeatCommands(self):
         """ Repeat all commands that have reached their timeout (repeat time) """

@@ -39,8 +39,8 @@ class ThreadBase:
             with self.lock:
                 if self.must_stop:
                     return False
-            time.sleep(0.2)
-            count = count + 0.2
+            time.sleep(0.1)
+            count = count + 0.1
         return True
     
     def join(self, timeout:float = None):

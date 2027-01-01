@@ -1,10 +1,13 @@
-## v1.5.0 (2026-12-27) : MAJOR UPDATE
+## v1.5.1 (2027-01-01) : MAJOR UPDATE
 - added features :
 	- Multi MQTT brokers routing
 	- New protocol interface for Home Assistant local API :
 		- The server uses local API to connect with HA climate devices
 		- If heating controle server is run within HA, then
 		  MQTT is no longer needed for communication between heating control server and HA
+- changes in configuration yaml file :
+	- renamed 'last_updated_subtopic' to 'on_last_updated_subtopic' in devices mqtt params
+- added optional 'cid' in request/response messages between the heating server and remote clients
 - added thread lock in controller to protect self.devices
 - bug fix : missing update to flutter after device renaming
 - HA integration :
