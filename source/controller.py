@@ -723,7 +723,7 @@ class Controller(
     ################################################################################
 
     # return True if all clients used by devices are connected
-    def __are_all_devices_connected(self):
+    """  def __are_all_devices_connected(self):
         connected = []
         protocol_clients:list = []
         with self.devices_lock:
@@ -734,6 +734,7 @@ class Controller(
                     return False
                 connected.append(client_name)
         return True
+    """
 
     def __find_device_by_name(self, name:str) -> Device|None:
         with self.devices_lock:

@@ -1,0 +1,11 @@
+field1: [
+  !secret $(secret1),
+  !secret $(secret2),
+  !env $(secret3),
+  field2: {
+    field3: !secret $(secret4),
+    field4: !env $(secret5)
+  }
+]
+field5: !secret $(secret6)
+field6: !env $(secret7)
